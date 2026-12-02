@@ -119,6 +119,10 @@ class Settings(BaseSettings):
         default_factory=lambda: ["proband", "tumor"],
         description="Sample types treated as main samples",
     )
+    show_all_transcripts: bool = Field(
+        default=False,
+        description="Show all loaded transcripts in Genes and gene list tracks.",
+    )
     secret_key: str = Field(
         default="pass",
         description="Flask secret key used for sessions.",
@@ -176,6 +180,7 @@ class Settings(BaseSettings):
             "scout_url": self.variant_url,
             "gens_api_url": self.gens_api_url,
             "main_sample_types": self.main_sample_types,
+            "show_all_transcripts": self.show_all_transcripts,
             "secret_key": self.secret_key,
             "session_cookie_name": self.session_cookie_name,
             "remember_cookie_name": self.remember_cookie_name,

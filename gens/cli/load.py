@@ -26,7 +26,11 @@ from gens.db.collections import (
     TRANSCRIPTS_COLLECTION,
 )
 from gens.load.chromosomes import build_chromosomes_obj, get_assembly_info
-from gens.load.transcripts import build_transcripts
+from gens.load.transcripts import (
+    CanonicalTranscripts,
+    build_transcripts,
+    parse_grch37_canonical,
+)
 from gens.models.genomic import GenomeBuild
 from gens.models.sample import SampleSex
 
@@ -37,12 +41,12 @@ logging.basicConfig(
 LOG = logging.getLogger(__name__)
 
 
-def open_text_or_gzip(file_path: str) -> TextIO:
+def open_text_or_gzip(file_path: str, encoding: str = "utf-8") -> TextIO:
     """Click callback to allow reading both text and gzipped files"""
     if file_path.endswith(".gz"):
-        return gzip.open(file_path, "rt", encoding="utf-8")
+        return gzip.open(file_path, "rt", encoding=encoding)
 
-    return open(file_path, "r", encoding="utf-8")
+    return open(file_path, "r", encoding=encoding)
 
 
 @click.group()
@@ -298,19 +302,28 @@ def annotations(
     click.secho("Finished loading annotations ✔", fg="green")
 
 
-@load.command()
-@click.option(
+gtf_option = click.option(
     "-f",
     "--file",
     required=True,
+    type=click.Path(exists=True, dir_okay=False),
     help="GTF transcript file (.gtf or .gtf.gz)",
 )
-@click.option(
+mane_option = click.option(
     "-m",
     "--mane",
     required=True,
-    help="Mane summary file (.txt or .txt.gz)",
+    type=click.Path(exists=True, dir_okay=False),
+    help="GRCh38 MANE summary (.txt or .txt.gz)",
 )
+replace_transcripts_option = click.option(
+    "--replace", is_flag=True, help="Replace the existing transcripts for this build."
+)
+
+
+@load.command(deprecated=True)
+@gtf_option
+@mane_option
 @click.option(
     "-b",
     "--genome-build",
@@ -319,15 +332,67 @@ def annotations(
     help="Genome build",
 )
 def transcripts(file: str, mane: str, genome_build: GenomeBuild) -> None:
-    """Load transcripts into the database."""
-    db = cli_db.get_cli_db([TRANSCRIPTS_COLLECTION])
-    LOG.info("Building transcript object")
-    with open_text_or_gzip(file) as file_fh, open_text_or_gzip(mane) as mane_fh:
-        transcripts_obj = build_transcripts(file_fh, mane_fh, genome_build)
-        LOG.info("Validating transcript format")
+    """Legacy loader. Use transcripts-grch37 or transcripts-grch38."""
+    with open_text_or_gzip(mane) as mane_fh:
+        _load_transcripts(file, genome_build, mane_fh=mane_fh)
 
-    # FIXME build transcripts
-    create_transcripts(transcripts_obj, db)
+
+@load.command()
+@gtf_option
+@click.option(
+    "--gene-table",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Ensembl GRCh37 release 87 core gene.txt or gene.txt.gz",
+)
+@click.option(
+    "--transcript-table",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Ensembl GRCh37 release 87 core transcript.txt or transcript.txt.gz",
+)
+@replace_transcripts_option
+def transcripts_grch37(
+    file: str, gene_table: str, transcript_table: str, replace: bool
+) -> None:
+    """Load GRCh37 transcripts using the Ensembl canonical transcript for each gene."""
+    with open_text_or_gzip(gene_table, "latin-1") as genes, open_text_or_gzip(
+        transcript_table, "latin-1"
+    ) as core_transcripts:
+        try:
+            canonical = parse_grch37_canonical(genes, core_transcripts)
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+    _load_transcripts(file, GenomeBuild.HG37, canonical=canonical, replace=replace)
+
+
+@load.command()
+@gtf_option
+@mane_option
+@replace_transcripts_option
+def transcripts_grch38(file: str, mane: str, replace: bool) -> None:
+    """Load GRCh38 transcripts using MANE and Ensembl canonical GTF tags."""
+    with open_text_or_gzip(mane) as mane_fh:
+        _load_transcripts(file, GenomeBuild.HG38, mane_fh=mane_fh, replace=replace)
+
+
+def _load_transcripts(
+    file: str,
+    genome_build: GenomeBuild,
+    *,
+    mane_fh: TextIO | None = None,
+    canonical: CanonicalTranscripts | None = None,
+    replace: bool = False,
+) -> None:
+    try:
+        with open_text_or_gzip(file) as gtf:
+            records = build_transcripts(
+                gtf, mane_fh, genome_build, canonical_transcripts=canonical
+            )
+        db = cli_db.get_cli_db([TRANSCRIPTS_COLLECTION])
+        create_transcripts(records, db, replace_build=genome_build if replace else None)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
     click.secho("Finished loading transcripts ✔", fg="green")
 
 

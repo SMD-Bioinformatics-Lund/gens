@@ -38,6 +38,7 @@ auth_user_db = "gens"
 # auth_user_collection = "user"
 gens_api_url = "http://localhost:5000/api"
 main_sample_types = ["proband", "tumor"]
+show_all_transcripts = false
 session_cookie_name = "gens_session"
 remember_cookie_name = "gens_remember_me"
 
@@ -66,6 +67,7 @@ Configuration options. Note that double underscores (`__`) are used to denote su
 - **auth_user_collection**, collection used for login user lookups (default: "user")
 - **gens_api_url**, base URL for the Gens API (for example `http://localhost:5000/api/`)
 - **main_sample_types**, sample types handled as the "main" sample for multi-sample cases. I.e. the sample displayed in the overview plot and multi-chromosome view.
+- **show_all_transcripts** defaults to `false`. The Genes and gene list tracks show Ensembl canonical transcripts on GRCh37 and MANE Select, MANE Plus Clinical and Ensembl canonical transcripts on GRCh38. Set it to `true` to show every loaded isoform. Restart Gens to apply the setting. Changing it requires no data reload.
 - **session_cookie_name**, Flask session cookie name (default: `gens_session`). Set this to an app-specific value when multiple Flask apps share the same host.
 - **remember_cookie_name**, Flask-Login remember cookie name (default: `gens_remember_me`). Set this to an app-specific value when multiple Flask apps share the same host.
 - **default_profile_paths**, mapping from profile type to default profile JSON. Profile types are calculated by the unique and sorted `sample_type` values joined by `+`. Values are paths to JSON files relative to the config file.

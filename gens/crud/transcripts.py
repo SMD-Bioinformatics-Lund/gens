@@ -1,9 +1,11 @@
 """Transcript related CRUD functions."""
 
 import logging
+from itertools import islice
 from typing import Any, Iterable
 
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 
 from gens.crud.annotations import register_data_update
 from gens.db.collections import TRANSCRIPTS_COLLECTION
@@ -132,10 +134,50 @@ def get_simplified_transcripts_by_gene_symbol(
     return return_transcripts
 
 
-def create_transcripts(transcripts: Iterable[TranscriptRecord], db: Database[Any]):
-    """Insert many transcripts in the database."""
+def create_transcripts(
+    transcripts: Iterable[TranscriptRecord],
+    db: Database[Any],
+    *,
+    replace_build: GenomeBuild | None = None,
+) -> None:
+    """Publish a complete transcript import, retaining records from other builds."""
+    batch_size = 1000
+    records = iter(transcripts)
+    batch = list(islice(records, batch_size))
+    if not batch:
+        raise ValueError("The GTF contains no loadable transcripts")
 
-    db.get_collection(TRANSCRIPTS_COLLECTION).insert_many(
-        [tr.model_dump() for tr in transcripts]
-    )
-    register_data_update(db, TRANSCRIPTS_COLLECTION)
+    live = db.get_collection(TRANSCRIPTS_COLLECTION)
+    stage = db.get_collection(f"{live.name}_loading")
+    # Reserve the staging collection across concurrent imports of either build.
+    lock_id = "transcript-import"
+    try:
+        stage.insert_one({"_id": lock_id})
+    except DuplicateKeyError as exc:
+        raise ValueError(
+            f"A transcript import already owns the {stage.name} collection"
+        ) from exc
+
+    try:
+        while batch:
+            if replace_build is not None and any(
+                tr.genome_build != replace_build for tr in batch
+            ):
+                raise ValueError(
+                    "Transcript assembly differs from the build being replaced"
+                )
+            stage.insert_many([tr.model_dump() for tr in batch])
+            batch = list(islice(records, batch_size))
+        keep = (
+            {"genome_build": {"$ne": replace_build}}
+            if replace_build is not None
+            else {}
+        )
+        with live.find(keep) as retained:
+            while documents := list(islice(retained, batch_size)):
+                stage.insert_many(documents)
+        # MongoDB's $out swaps in the result atomically and preserves the live indexes.
+        stage.aggregate([{"$match": {"_id": {"$ne": lock_id}}}, {"$out": live.name}])
+        register_data_update(db, TRANSCRIPTS_COLLECTION)
+    finally:
+        stage.drop()

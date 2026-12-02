@@ -14,7 +14,7 @@ DESCRIPTION = """
 Quickly setup the database
 
 1. Load chromosomes (requires internet connection)
-2. Load transcripts (downloads MANE summary and transcripts GTF if not present in the annotations folder)
+2. Load transcripts (downloads missing GTF and build-specific reference files into the annotations folder)
 3. Load annotations (*.bed and *.aed files in the annotations folder)
 4. Load samples     (matched on pattern *.cov.bed.gz and *.baf.bed.gz in the samples folder)
 """
@@ -42,22 +42,13 @@ def main(
         ]
         run_command(load_chr_cmd)
 
-    if mane_version and transcripts_version:
-        mane_path, transcripts_path = get_transcript_paths(
+    if transcripts_version and (genome_build == 37 or mane_version):
+        transcript_args = get_transcript_args(
             annot_dir, mane_version, transcripts_version, genome_build
         )
-        load_transcripts_cmd = [
-            "gens",
-            "load",
-            "transcripts",
-            "--file",
-            str(transcripts_path),
-            "--mane",
-            str(mane_path),
-            "-b",
-            genome_build,
-        ]
-        run_command(load_transcripts_cmd)
+        run_command(
+            ["gens", "load", f"transcripts-grch{genome_build}", *transcript_args]
+        )
 
     samples = find_samples(samples_dir)
     LOG.info("Found %s samples", len(samples))
@@ -104,46 +95,40 @@ def run_command(cmd: list[str]):
     LOG.error(result.stderr)
 
 
-def get_transcript_paths(
-    annot_dir: Path, mane_version: float, transcripts_version: int, genome_build: int
-) -> tuple[Path, Path]:
-    mane_file = f"MANE.GRCh{genome_build}.v{mane_version}.summary.txt.gz"
-    transcripts_file = f"Homo_sapiens.GRCh{genome_build}.{transcripts_version}.gtf.gz"
-
-    if not annot_dir.exists():
-        annot_dir.mkdir(parents=True)
-
-    mane_path = annot_dir / mane_file
-    if not mane_path.exists():
-        LOG.info("%s not found, downloading ...", mane_path)
-        url = (
-            f"https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_{mane_version}/"
-            + mane_file
-        )
-        LOG.info("Attempting to GET URL: %s", url)
-        response = requests.get(url)
-        response.raise_for_status()
-        with mane_path.open("wb") as mane_fh:
-            mane_fh.write(response.content)
+def get_transcript_args(
+    annot_dir: Path,
+    mane_version: float | None,
+    transcripts_version: int,
+    genome_build: int,
+) -> list[str]:
+    ensembl = "https://ftp.ensembl.org/pub"
+    if genome_build == 37:
+        if transcripts_version != 87:
+            raise ValueError("GRCh37 requires Ensembl release 87")
+        release = f"{ensembl}/grch37/release-87"
+        core = f"{release}/mysql/homo_sapiens_core_87_37"
+        selection = {
+            "--gene-table": f"{core}/gene.txt.gz",
+            "--transcript-table": f"{core}/transcript.txt.gz",
+        }
     else:
-        LOG.info("%s exists, not downloading", mane_path)
+        release = f"{ensembl}/release-{transcripts_version}"
+        mane = f"https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_{mane_version}"
+        selection = {"--mane": f"{mane}/MANE.GRCh38.v{mane_version}.summary.txt.gz"}
 
-    transcripts_path = annot_dir / transcripts_file
-    if not transcripts_path.exists():
-        LOG.info("%s not found, downloading ...", transcripts_path)
-        url = (
-            f"https://ftp.ensembl.org/pub/release-{transcripts_version}/gtf/homo_sapiens/"
-            + transcripts_file
-        )
-        LOG.info("Attempting to GET URL: %s", url)
-        response = requests.get(url)
-        response.raise_for_status()
-        with transcripts_path.open("wb") as tr_fh:
-            tr_fh.write(response.content)
-    else:
-        LOG.info("%s exists, not downloading", transcripts_path)
-
-    return (mane_path, transcripts_path)
+    gtf = f"Homo_sapiens.GRCh{genome_build}.{transcripts_version}.gtf.gz"
+    urls = {"--file": f"{release}/gtf/homo_sapiens/{gtf}", **selection}
+    annot_dir.mkdir(parents=True, exist_ok=True)
+    args = []
+    for option, url in urls.items():
+        path = annot_dir / url.rsplit("/", 1)[1]
+        if not path.exists():
+            LOG.info("Downloading %s", url)
+            response = requests.get(url, timeout=60)
+            response.raise_for_status()
+            path.write_bytes(response.content)
+        args.extend([option, str(path)])
+    return args
 
 
 @dataclass
@@ -229,21 +214,24 @@ def parse_arguments():
         help="The folder containing the annotations.",
         required=True,
     )
-    parser.add_argument("--build", type=int, help="Genome build.", default=38)
+    parser.add_argument(
+        "--build", type=int, choices=[37, 38], help="Genome build.", default=38
+    )
     parser.add_argument(
         "--mane_version",
         type=float,
         default=1.4,
-        help="Attempts download if not present in --annots folder",
+        help="GRCh38 MANE summary version",
     )
     parser.add_argument(
         "--transcripts_version",
         type=int,
-        default=113,
-        help="Attempts download if not present in --annots folder",
+        help="Ensembl GTF release (default 87 for GRCh37, 113 for GRCh38)",
     )
     parser.add_argument("--load_chromosomes", action="store_true")
     args = parser.parse_args()
+    if args.transcripts_version is None:
+        args.transcripts_version = 87 if args.build == 37 else 113
     return args
 
 
