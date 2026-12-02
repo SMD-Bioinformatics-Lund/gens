@@ -184,7 +184,6 @@ def display_samples(case_id: str):
         version=version,
         gens_api_url=settings.gens_api_url,
         main_sample_types=settings.main_sample_types,
-        show_all_transcripts=settings.show_all_transcripts,
         default_profiles=settings.default_profiles,
         warning_thresholds=[
             threshold.model_dump() for threshold in settings.warning_thresholds

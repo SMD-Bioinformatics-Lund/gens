@@ -2,7 +2,6 @@
 authentication = "disabled"
 gens_api_url = "http://localhost:5000/api/"
 main_sample_types = ["proband", "tumor"]
-show_all_transcripts = false
 # Session cookie name (default: "gens_session")
 # session_cookie_name = "gens_session"
 # Remember-me cookie name (default: "gens_remember_me")

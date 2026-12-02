@@ -86,7 +86,6 @@ export async function initCanvases({
   variantSoftwareBaseURL,
   gensApiURL,
   mainSampleTypes,
-  showAllTranscripts = false,
   startRegion,
   version,
   allSamples,
@@ -100,7 +99,6 @@ export async function initCanvases({
   variantSoftwareBaseURL: string | null;
   gensApiURL: string;
   mainSampleTypes: string[];
-  showAllTranscripts?: boolean;
   annotationFile: string;
   startRegion: { chrom: Chromosome; start?: number; end?: number } | null;
   version: string;
@@ -202,7 +200,6 @@ export async function initCanvases({
     () => session.pos.getChromosome(),
     () => session.pos.getXRange(),
     (id) => session.getVariantURL(id),
-    showAllTranscripts,
   );
 
   const onChromClick = async (chrom) => {

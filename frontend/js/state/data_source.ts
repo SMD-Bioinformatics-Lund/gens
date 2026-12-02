@@ -22,7 +22,6 @@ export function getRenderDataSource(
   getChrom: () => string,
   getXRange: () => Rng,
   getVariantURL: (id: string) => string | null,
-  showAllTranscripts = false,
 ): RenderDataSource {
   const getChromInfo = async () => {
     return api.getChromData(getChrom());
@@ -59,8 +58,9 @@ export function getRenderDataSource(
   };
 
   const getTranscriptBands = async (chrom: string): Promise<RenderBand[]> => {
-    const transcriptsRaw = await api.getTranscripts(chrom, !showAllTranscripts);
-    return parseTranscripts(transcriptsRaw, showAllTranscripts);
+    const onlyCanonical = true;
+    const transcriptsRaw = await api.getTranscripts(chrom, onlyCanonical);
+    return parseTranscripts(transcriptsRaw);
   };
 
   const getGeneListBands = async (
@@ -68,12 +68,13 @@ export function getRenderDataSource(
     chrom: string,
   ): Promise<RenderBand[]> => {
     const geneSymbols = new Set(await api.getGeneListGenes(listId, chrom));
-    const transcriptsRaw = await api.getTranscripts(chrom, !showAllTranscripts);
+    const onlyCanonical = true;
+    const transcriptsRaw = await api.getTranscripts(chrom, onlyCanonical);
     const matchingTranscripts = transcriptsRaw.filter((tr) =>
       geneSymbols.has(tr.name),
     );
 
-    return parseTranscripts(matchingTranscripts, showAllTranscripts);
+    return parseTranscripts(matchingTranscripts);
   };
 
   const getVariantBands = async (
@@ -213,7 +214,6 @@ function parseTranscriptFeatures(
 
 export function parseTranscripts(
   transcripts: ApiSimplifiedTranscript[],
-  showAllTranscripts = false,
 ): RenderBand[] {
   const transcriptsToRender: RenderBand[] = transcripts.map((transcript) => {
     const exons = parseTranscriptFeatures(transcript.features);
@@ -235,11 +235,9 @@ export function parseTranscripts(
   });
 
   // FIXME: This should be done on the backend
-  const seenIds = new Set<string>();
+  const seenIds = new Set();
   const filteredDuplicates = transcriptsToRender.filter((tr) => {
-    const fingerprint = showAllTranscripts
-      ? tr.id
-      : `${tr.label}_${tr.start}_${tr.end}`;
+    const fingerprint = `${tr.label}_${tr.start}_${tr.end}`;
     if (seenIds.has(fingerprint)) {
       return false;
     } else {

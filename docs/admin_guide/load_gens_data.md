@@ -20,7 +20,7 @@ Optionally, you can provide a local JSON assembly file with `--file` instead of 
 
 ## Gene information
 
-`gens load transcripts` stores all supported transcripts in the GTF. Select the assembly with `-b` or `--genome-build`. The Genes and gene list tracks display the selected transcripts by default. To display every loaded isoform, set `show_all_transcripts = true` in the [admin configuration](./configure_gens.md).
+`gens load transcripts` stores all supported transcripts in the GTF. Select the assembly with `-b` or `--genome-build`. The Genes and gene list tracks show Ensembl canonical transcripts on GRCh37 and MANE Select, MANE Plus Clinical and Ensembl canonical transcripts on GRCh38.
 
 ### GRCh37 (hg19)
 
