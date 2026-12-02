@@ -150,7 +150,7 @@ function renderZoomMarker(
   if (!hideMarker) {
     const pxStart = Math.floor(xScale(xRange[0]));
     const pxEnd = Math.floor(xScale(xRange[1]));
-    const pxWidth = pxEnd - pxStart;
+    const pxWidth = Math.max(1, pxEnd - pxStart);
 
     markerElement.style.left = `${pxStart}px`;
     markerElement.style.width = `${pxWidth}px`;
