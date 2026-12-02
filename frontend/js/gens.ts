@@ -396,6 +396,7 @@ function addSettingsPageSources(
     let aliasesChanged = false;
     if (session.getSessionCaseDisplayAlias(targetCaseId) !== caseAlias) {
       session.setSessionCaseDisplayAlias(targetCaseId, caseAlias);
+      settingsPage.updateSampleCaseLabels(targetCaseId);
       aliasesChanged = true;
     }
 
@@ -421,7 +422,7 @@ function addSettingsPageSources(
       return;
     }
     headerInfo.setCaseLabel(session.getDisplayCaseLabel(caseId, displayCaseId));
-    render({ reloadData: true, mainSampleChanged: true, samplesUpdated: true });
+    render({ reloadData: true });
   };
 
   const getProfile = () => {

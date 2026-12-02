@@ -624,14 +624,16 @@ export class SettingsMenu extends ShadowBaseElement {
   }
 
   private setupSampleSelect() {
-    const rawSamples = this.getAllSamples();
-    const allSamples = rawSamples.map((s) => {
-      return {
-        label: `${getSampleLabel(s.sampleId, s.sampleAlias)}, case: ${getCaseLabel(s.caseId, s.displayCaseId, s.caseAlias)}`,
-        value: getSampleKey(s),
-      };
-    });
-    this.sampleSelect.setValues(allSamples);
+    this.sampleSelect.setValues(this.getAllSamples().map(getSampleChoice));
+  }
+
+  updateSampleCaseLabels(caseId: string) {
+    const choices = this.getAllSamples()
+      .filter((sample) => sample.caseId === caseId)
+      .map(getSampleChoice);
+    if (choices.length) {
+      this.sampleSelect.updateLabels(choices);
+    }
   }
 
   private updateCaseAliasSection() {
@@ -845,6 +847,13 @@ export class SettingsMenu extends ShadowBaseElement {
 //     );
 //     return sources;
 //   }
+
+function getSampleChoice(sample: Sample) {
+  return {
+    value: getSampleKey(sample),
+    label: `${getSampleLabel(sample.sampleId, sample.sampleAlias)}, case: ${getCaseLabel(sample.caseId, sample.displayCaseId, sample.caseAlias)}`,
+  };
+}
 
 function getMainSampleChoices(
   samples: Sample[],

@@ -147,6 +147,21 @@ export class ChoiceSelect extends ShadowBaseElement {
     this.choiceElement.setChoices(values);
   }
 
+  updateLabels(choices: { value: string; label: string }[]) {
+    const labels = new Map(choices.map(({ value, label }) => [value, label]));
+    for (const option of this.selectElement.querySelectorAll("option")) {
+      const label = labels.get(option.value);
+      if (label !== undefined) {
+        option.label = label;
+      }
+    }
+    if (this.getValue() === null) {
+      // The native select can default to its first option while Choices has no selection.
+      this.selectElement.selectedIndex = -1;
+    }
+    this.choiceElement.refresh();
+  }
+
   getValues(): EventChoice[] {
     return this.choiceElement.getValue() as EventChoice[];
   }
