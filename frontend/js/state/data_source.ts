@@ -249,6 +249,8 @@ export function parseTranscripts(
   return filteredDuplicates;
 }
 
+const HETEROZYGOUS_GENOTYPES = new Set(["0/1", "1/0", "0|1", "1|0"]);
+
 export function parseVariants(variants: ApiSimplifiedVariant[]): RenderBand[] {
   return variants.map((variant) => {
     const id = variant.document_id;
@@ -259,8 +261,9 @@ export function parseVariants(variants: ApiSimplifiedVariant[]): RenderBand[] {
         ? VARIANT_COLORS[variant.sub_category]
         : VARIANT_COLORS.default;
 
-    const color =
-      variant.genotype == "0/1" ? hetHomColors.het : hetHomColors.hom;
+    const color = HETEROZYGOUS_GENOTYPES.has(variant.genotype)
+      ? hetHomColors.het
+      : hetHomColors.hom;
 
     return {
       id,

@@ -30,7 +30,7 @@ class ScoutMongoAdapter(InterpretationAdapter):
         region: GenomicRegion,
         variant_category: VariantCategory,
     ) -> list[SimplifiedVariantRecord]:
-        valid_genotype_calls = ["0/1", "1/1"]
+        valid_genotype_calls = ["0/1", "1/0", "1/1", "0|1", "1|0", "1|1"]
         query: dict[str, Any] = {
             "case_id": case_id,
             "category": variant_category,
