@@ -47,7 +47,7 @@ def main(
             annot_dir, mane_version, transcripts_version, genome_build
         )
         run_command(
-            ["gens", "load", f"transcripts-grch{genome_build}", *transcript_args]
+            ["gens", "load", "transcripts", "-b", str(genome_build), *transcript_args]
         )
 
     samples = find_samples(samples_dir)

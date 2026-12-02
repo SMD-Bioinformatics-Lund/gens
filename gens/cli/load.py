@@ -2,6 +2,7 @@
 
 import gzip
 import logging
+from contextlib import nullcontext
 from os import getenv
 from pathlib import Path
 from typing import TextIO
@@ -26,11 +27,7 @@ from gens.db.collections import (
     TRANSCRIPTS_COLLECTION,
 )
 from gens.load.chromosomes import build_chromosomes_obj, get_assembly_info
-from gens.load.transcripts import (
-    CanonicalTranscripts,
-    build_transcripts,
-    parse_grch37_canonical,
-)
+from gens.load.transcripts import build_transcripts, parse_ensembl_canonical
 from gens.models.genomic import GenomeBuild
 from gens.models.sample import SampleSex
 
@@ -302,28 +299,14 @@ def annotations(
     click.secho("Finished loading annotations ✔", fg="green")
 
 
-gtf_option = click.option(
+@load.command()
+@click.option(
     "-f",
     "--file",
     required=True,
     type=click.Path(exists=True, dir_okay=False),
     help="GTF transcript file (.gtf or .gtf.gz)",
 )
-mane_option = click.option(
-    "-m",
-    "--mane",
-    required=True,
-    type=click.Path(exists=True, dir_okay=False),
-    help="GRCh38 MANE summary (.txt or .txt.gz)",
-)
-replace_transcripts_option = click.option(
-    "--replace", is_flag=True, help="Replace the existing transcripts for this build."
-)
-
-
-@load.command(deprecated=True)
-@gtf_option
-@mane_option
 @click.option(
     "-b",
     "--genome-build",
@@ -331,61 +314,56 @@ replace_transcripts_option = click.option(
     required=True,
     help="Genome build",
 )
-def transcripts(file: str, mane: str, genome_build: GenomeBuild) -> None:
-    """Legacy loader. Use transcripts-grch37 or transcripts-grch38."""
-    with open_text_or_gzip(mane) as mane_fh:
-        _load_transcripts(file, genome_build, mane_fh=mane_fh)
-
-
-@load.command()
-@gtf_option
+@click.option(
+    "-m",
+    "--mane",
+    type=click.Path(exists=True, dir_okay=False),
+    help="MANE summary (.txt or .txt.gz). Required for GRCh38 and used only with that build.",
+)
 @click.option(
     "--gene-table",
-    required=True,
     type=click.Path(exists=True, dir_okay=False),
-    help="Ensembl GRCh37 release 87 core gene.txt or gene.txt.gz",
+    help="Ensembl core gene.txt or gene.txt.gz. Required for GRCh37, optional for GRCh38.",
 )
 @click.option(
     "--transcript-table",
-    required=True,
     type=click.Path(exists=True, dir_okay=False),
-    help="Ensembl GRCh37 release 87 core transcript.txt or transcript.txt.gz",
+    help="Ensembl core transcript.txt or transcript.txt.gz. Use together with --gene-table.",
 )
-@replace_transcripts_option
-def transcripts_grch37(
-    file: str, gene_table: str, transcript_table: str, replace: bool
-) -> None:
-    """Load GRCh37 transcripts using the Ensembl canonical transcript for each gene."""
-    with open_text_or_gzip(gene_table, "latin-1") as genes, open_text_or_gzip(
-        transcript_table, "latin-1"
-    ) as core_transcripts:
-        try:
-            canonical = parse_grch37_canonical(genes, core_transcripts)
-        except ValueError as exc:
-            raise click.ClickException(str(exc)) from exc
-    _load_transcripts(file, GenomeBuild.HG37, canonical=canonical, replace=replace)
-
-
-@load.command()
-@gtf_option
-@mane_option
-@replace_transcripts_option
-def transcripts_grch38(file: str, mane: str, replace: bool) -> None:
-    """Load GRCh38 transcripts using MANE and Ensembl canonical GTF tags."""
-    with open_text_or_gzip(mane) as mane_fh:
-        _load_transcripts(file, GenomeBuild.HG38, mane_fh=mane_fh, replace=replace)
-
-
-def _load_transcripts(
+@click.option(
+    "--replace", is_flag=True, help="Replace the existing transcripts for this build."
+)
+def transcripts(
     file: str,
+    mane: str | None,
     genome_build: GenomeBuild,
-    *,
-    mane_fh: TextIO | None = None,
-    canonical: CanonicalTranscripts | None = None,
+    gene_table: str | None = None,
+    transcript_table: str | None = None,
     replace: bool = False,
 ) -> None:
+    """Load the GTF and transcript annotations for the selected genome build."""
+    if genome_build == GenomeBuild.HG37:
+        if mane:
+            raise click.UsageError("--mane is only supported for GRCh38")
+        if not (gene_table and transcript_table):
+            raise click.UsageError(
+                "GRCh37 requires --gene-table and --transcript-table"
+            )
+    elif not mane:
+        raise click.UsageError("GRCh38 requires --mane")
+    if bool(gene_table) != bool(transcript_table):
+        raise click.UsageError("Supply --gene-table and --transcript-table together")
+
+    canonical = None
     try:
-        with open_text_or_gzip(file) as gtf:
+        if gene_table and transcript_table:
+            with open_text_or_gzip(gene_table, "latin-1") as genes, open_text_or_gzip(
+                transcript_table, "latin-1"
+            ) as core_transcripts:
+                canonical = parse_ensembl_canonical(genes, core_transcripts)
+        with open_text_or_gzip(file) as gtf, (
+            open_text_or_gzip(mane) if mane else nullcontext()
+        ) as mane_fh:
             records = build_transcripts(
                 gtf, mane_fh, genome_build, canonical_transcripts=canonical
             )

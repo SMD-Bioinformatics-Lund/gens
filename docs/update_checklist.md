@@ -142,7 +142,7 @@ wget https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.4/MANE.GRCh38
 Then load them into Gens:
 
 ```
-gens load transcripts-grch38 \
+gens load transcripts -b 38 \
     --file /dump/Homo_sapiens.GRCh38.115.gtf.gz \
     --mane /dump/MANE.GRCh38.v1.4.summary.txt.gz
 ```
@@ -436,7 +436,7 @@ Note: This can lead to high memory usage. Run it from a normal terminal and moni
 If issues persist here, consider batching inserts.
 
 ```
-gens load transcripts-grch38 --file /tmp/Homo_sapiens.GRCh38.115.gtf.gz --mane /tmp/MANE.GRCh38.v1.4.summary.txt.gz --replace
+gens load transcripts -b 38 --file /tmp/Homo_sapiens.GRCh38.115.gtf.gz --mane /tmp/MANE.GRCh38.v1.4.summary.txt.gz --replace
 ```
 
 ## UI

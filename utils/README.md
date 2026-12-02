@@ -25,7 +25,7 @@ This is primarily useful for QC checking, for instance to understand the profile
 
 ## `annotate_grch37_canonical.py`
 
-Add Ensembl canonical transcript tags to a copy of the GRCh37 release 87 GTF before loading it into Gens. The script uses the release 87 core gene and transcript tables and matches each canonical selection by gene ID, transcript ID, and transcript version.
+Add Ensembl canonical transcript tags to a copy of the GRCh37 release 87 GTF. The script uses the release 87 core gene and transcript tables and matches each canonical selection by gene ID, transcript ID, and transcript version.
 
 ```bash
 python utils/annotate_grch37_canonical.py \
@@ -42,7 +42,7 @@ python utils/annotate_grch37_canonical.py --download \
     --output Homo_sapiens.GRCh37.87.canonical.gtf.gz
 ```
 
-Use the resulting GTF as the `--file` input to `gens load transcripts --genome-build 37`. To select only Ensembl canonical transcripts, supply a header-only MANE TSV with the columns `Ensembl_nuc`, `HGNC_ID`, `RefSeq_nuc`, and `MANE_status` as `--mane`.
+To load GRCh37 into Gens directly, give the original GTF and both tables to `gens load transcripts -b 37`. See the [GRCh37 loading guide](../docs/admin_guide/load_gens_data.md#grch37-hg19).
 
 ## `generate_roh_and_upd_tracks.py`
 

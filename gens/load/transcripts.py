@@ -19,22 +19,23 @@ LOG = logging.getLogger(__name__)
 CanonicalTranscripts = set[tuple[str, str, str]]
 
 
-def parse_grch37_canonical(
+def parse_ensembl_canonical(
     gene_table: Iterable[str], transcript_table: Iterable[str]
 ) -> CanonicalTranscripts:
-    """Resolve canonical transcripts from the Ensembl GRCh37 release 87 core dumps."""
+    """Resolve canonical transcripts from a matching pair of Ensembl core dumps."""
     genes_by_canonical_id = {}
     for fields in csv.reader(gene_table, delimiter="\t", quoting=csv.QUOTE_NONE):
-        if len(fields) < 14:
-            raise ValueError("Invalid Ensembl GRCh37 gene table row")
-        # gene_id, canonical_transcript_id and stable_id in gene.txt.
-        if fields[12] not in (r"\N", "0"):
-            genes_by_canonical_id[fields[12]] = (fields[0], fields[13])
+        if len(fields) not in (16, 17):
+            raise ValueError("Invalid Ensembl core gene table row")
+        # Both core layouts end with canonical_transcript_id, stable_id, version and two dates.
+        canonical_id, gene_stable_id = fields[-5:-3]
+        if canonical_id not in (r"\N", "0"):
+            genes_by_canonical_id[canonical_id] = (fields[0], gene_stable_id)
 
     canonical = set()
     for fields in csv.reader(transcript_table, delimiter="\t", quoting=csv.QUOTE_NONE):
-        if len(fields) < 16:
-            raise ValueError("Invalid Ensembl GRCh37 transcript table row")
+        if len(fields) not in (17, 18):
+            raise ValueError("Invalid Ensembl core transcript table row")
         # transcript_id and gene_id are the internal database keys.
         gene = genes_by_canonical_id.pop(fields[0], None)
         if gene is None:
@@ -42,7 +43,8 @@ def parse_grch37_canonical(
         gene_id, gene_stable_id = gene
         if fields[1] != gene_id:
             raise ValueError("The Ensembl gene and transcript tables disagree")
-        canonical.add((gene_stable_id, fields[14], fields[15]))
+        transcript_stable_id, version = fields[-4:-2]
+        canonical.add((gene_stable_id, transcript_stable_id, version))
     if not canonical:
         raise ValueError("No canonical transcripts matched between the Ensembl tables")
     if genes_by_canonical_id:
@@ -109,8 +111,8 @@ def build_transcripts(
             if transc.feature == "transcript":
                 selected_mane: dict[str, str] = mane_info.get(transcript_id, {})
 
-                is_canonical = transc.is_canonical
-                if canonical_transcripts is not None:
+                is_canonical = genome_build == GenomeBuild.HG38 and transc.is_canonical
+                if not is_canonical and canonical_transcripts is not None:
                     is_canonical = (
                         transc.attribs.get("gene_id", ""),
                         transcript_id,
@@ -200,10 +202,13 @@ def make_transcript_entry(
 
 
 def parse_mane_transc(mane_file: Iterable[str]) -> dict[str, dict[str, str]]:
-    """Parse mane tranascript file and index on ensemble id."""
+    """Index the MANE summary by Ensembl transcript ID."""
     mane_info: dict[str, dict[str, str]] = {}
     LOG.info("parsing mane transcripts")
     creader = csv.DictReader(mane_file, delimiter="\t")
+    required_columns = {"Ensembl_nuc", "HGNC_ID", "RefSeq_nuc", "MANE_status"}
+    if not required_columns.issubset(creader.fieldnames or []):
+        raise ValueError("Invalid MANE summary header")
     for row in creader:
         ensemble_nuc = row["Ensembl_nuc"].split(".")[0]
         mane_info[ensemble_nuc] = {

@@ -1,9 +1,10 @@
 """Transcript related CRUD functions."""
 
 import logging
-from itertools import islice
-from typing import Any, Iterable
+from itertools import chain, islice
+from typing import Any, Iterable, Iterator
 
+from bson import ObjectId
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
@@ -140,16 +141,18 @@ def create_transcripts(
     *,
     replace_build: GenomeBuild | None = None,
 ) -> None:
-    """Publish a complete transcript import, retaining records from other builds."""
-    batch_size = 1000
-    records = iter(transcripts)
-    batch = list(islice(records, batch_size))
-    if not batch:
+    """Append transcripts, or atomically replace the selected build."""
+    incoming = {ObjectId(): record for record in transcripts}
+    if not incoming:
         raise ValueError("The GTF contains no loadable transcripts")
+    if replace_build is not None and any(
+        record.genome_build != replace_build for record in incoming.values()
+    ):
+        raise ValueError("Transcript assembly differs from the build being replaced")
 
     live = db.get_collection(TRANSCRIPTS_COLLECTION)
     stage = db.get_collection(f"{live.name}_loading")
-    # Reserve the staging collection across concurrent imports of either build.
+    # A replacement swaps the shared collection, so it must exclude concurrent appends.
     lock_id = "transcript-import"
     try:
         stage.insert_one({"_id": lock_id})
@@ -159,25 +162,27 @@ def create_transcripts(
         ) from exc
 
     try:
-        while batch:
-            if replace_build is not None and any(
-                tr.genome_build != replace_build for tr in batch
-            ):
-                raise ValueError(
-                    "Transcript assembly differs from the build being replaced"
-                )
-            stage.insert_many([tr.model_dump() for tr in batch])
-            batch = list(islice(records, batch_size))
-        keep = (
-            {"genome_build": {"$ne": replace_build}}
-            if replace_build is not None
-            else {}
+        destination = live if replace_build is None else stage
+        documents: Iterator[dict[str, Any]] = (
+            {"_id": oid, **record.model_dump()} for oid, record in incoming.items()
         )
-        with live.find(keep) as retained:
-            while documents := list(islice(retained, batch_size)):
-                stage.insert_many(documents)
-        # MongoDB's $out swaps in the result atomically and preserves the live indexes.
-        stage.aggregate([{"$match": {"_id": {"$ne": lock_id}}}, {"$out": live.name}])
+        if replace_build is not None:
+            documents = chain(
+                documents, live.find({"genome_build": {"$ne": replace_build}})
+            )
+        while batch := list(islice(documents, 1000)):
+            destination.insert_many(batch)
+        if replace_build is not None:
+            stage.aggregate(
+                [{"$match": {"_id": {"$ne": lock_id}}}, {"$out": live.name}]
+            )
         register_data_update(db, TRANSCRIPTS_COLLECTION)
+    except (Exception, KeyboardInterrupt):
+        if replace_build is None:
+            # A failed append can have written part of the batch.
+            ids = iter(incoming)
+            while id_batch := list(islice(ids, 1000)):
+                live.delete_many({"_id": {"$in": id_batch}})
+        raise
     finally:
         stage.drop()

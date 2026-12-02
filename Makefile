@@ -21,7 +21,7 @@ init:    ## Initialize scout database
 	gzip -df ./volumes/gens/data/MANE.GRCh38.v0.92.summary.txt.gz
 	echo "Populate Gens database"
 	docker-compose run gens gens load chrom-size --file ./utils/chrom_sizes38.tsv -b 38
-	docker-compose run gens gens load transcripts-grch38 --file /home/app/data/Homo_sapiens.GRCh38.101.gtf --mane /home/app/data/MANE.GRCh38.v0.92.summary.txt
+	docker-compose run gens gens load transcripts --file /home/app/data/Homo_sapiens.GRCh38.101.gtf --mane /home/app/data/MANE.GRCh38.v0.92.summary.txt -b 38
 	docker-compose run gens gens load annotations --file /home/app/data/hg38_annotations -b 38
 up:    ## Run Scout software
 	docker-compose up --detach
