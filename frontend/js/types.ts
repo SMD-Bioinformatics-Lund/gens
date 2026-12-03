@@ -299,6 +299,7 @@ type Chromosome =
 interface BandTrackData {
   // xRange: Rng;
   bands: RenderBand[];
+  notice?: string;
 }
 
 interface IdeogramTrackData {

@@ -5,6 +5,7 @@ from types import ModuleType
 
 import mongomock
 import pytest
+from click.testing import CliRunner
 from pydantic import TypeAdapter
 
 from gens.db.collections import CHROMSIZES_COLLECTION
@@ -13,10 +14,12 @@ from gens.models.genomic import DnaStrand, GenomeBuild
 LOG = logging.getLogger(__name__)
 
 
+@pytest.mark.parametrize("assembly", [None, "GRCh38.p14"])
 def test_load_chromosomes_from_file(
     cli_load: ModuleType,
     tmp_path: Path,
     db: mongomock.Database,
+    assembly: str | None,
 ):
 
     # Assembly data retrieved from: http://rest.ensembl.org/info/assembly/homo_sapiens?bands=true&content-type=json&synonyms=true
@@ -84,6 +87,9 @@ def test_load_chromosomes_from_file(
         "karyotype": ["1", "X", "MT"],
     }
 
+    if assembly is not None:
+        assembly_data["assembly_name"] = assembly
+
     json_file = tmp_path / "assembly.json"
     json_file.write_text(json.dumps(assembly_data))
 
@@ -110,6 +116,28 @@ def test_load_chromosomes_from_file(
     assert rec["bands"][0]["stain"] == "acen"
     assert rec["bands"][0]["start"] == 1
     assert rec["bands"][0]["end"] == 2
+
+
+@pytest.mark.parametrize("field", ["assembly_name", "default_coord_system_version"])
+def test_load_chromosomes_rejects_mismatched_build_before_db_setup(
+    cli_load: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    field: str,
+) -> None:
+    def unexpected_db_access(_collections):
+        pytest.fail("The chromosome loader accessed the DB for a mismatched assembly")
+
+    monkeypatch.setattr(cli_load.cli_db, "get_cli_db", unexpected_db_access)
+    json_file = tmp_path / "assembly.json"
+    json_file.write_text(json.dumps({field: "GRCh38.p14"}))
+
+    result = CliRunner().invoke(
+        cli_load.chromosomes, ["--genome-build", "37", "--file", str(json_file)]
+    )
+
+    assert result.exit_code == 2
+    assert "Chromosome file declares GRCh38.p14. Expected GRCh37." in result.output
 
 
 @pytest.mark.parametrize(

@@ -70,7 +70,7 @@ export class BandTrack extends DataTrack {
   }
 
   override draw(renderData: BandTrackData) {
-    const { bands } = renderData;
+    const { bands, notice } = renderData;
     // First, sync to get the window size right
     this.syncDimensions();
 
@@ -147,7 +147,15 @@ export class BandTrack extends DataTrack {
     });
 
     this.setHoverTargets(hoverTargets);
-
+    if (notice) {
+      drawLabel(
+        this.ctx,
+        notice,
+        (LEFT_PX_EDGE + this.dimensions.width) / 2,
+        this.dimensions.height / 2,
+        { textAlign: "center", textBaseline: "middle" },
+      );
+    }
     this.drawEnd();
   }
 

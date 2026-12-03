@@ -9,7 +9,7 @@ from gens.models.annotation import (
     SimplifiedVariantRecord,
     VariantRecord,
 )
-from gens.models.genomic import GenomicRegion, VariantCategory
+from gens.models.genomic import GenomeBuild, GenomicRegion, VariantCategory
 
 LOG = logging.getLogger(__name__)
 
@@ -26,6 +26,8 @@ class NullInterpretationAdapter(InterpretationAdapter):
         sample_name: str,
         region: GenomicRegion,
         variant_category: VariantCategory,
+        *,
+        genome_build: GenomeBuild | None = None,
     ) -> list[SimplifiedVariantRecord]:
         return []
 

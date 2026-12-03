@@ -17,6 +17,7 @@ from gens.crud.annotations import (
 )
 from gens.crud.genomic import get_chromosome_info, get_chromosomes
 from gens.crud.scout import (
+    VariantGenomeBuildError,
     VariantNotFoundError,
     VariantValidationError,
 )
@@ -171,6 +172,7 @@ async def get_variants(
     sample_id: str,
     case_id: str,
     chromosome: Chromosome,
+    genome_build: GenomeBuild,
     adapter: AdapterDep,
     category: VariantCategory = Query(
         VariantCategory.SINGLE_VAR,
@@ -197,7 +199,10 @@ async def get_variants(
             case_id=case_id,
             region=region,
             variant_category=category,
+            genome_build=genome_build,
         )
+    except VariantGenomeBuildError as e:
+        raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=str(e)) from e
     except VariantValidationError as e:
         raise HTTPException(status_code=HTTPStatus.INTERNAL_SERVER_ERROR, detail=str(e))
 
