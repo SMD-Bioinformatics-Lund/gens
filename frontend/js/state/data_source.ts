@@ -234,16 +234,13 @@ export function parseTranscripts(
     return renderBand;
   });
 
-  // FIXME: This should be done on the backend
-  const seenIds = new Set();
-  const filteredDuplicates = transcriptsToRender.filter((tr) => {
-    const fingerprint = `${tr.label}_${tr.start}_${tr.end}`;
-    if (seenIds.has(fingerprint)) {
+  const seenIds = new Set<string>();
+  const filteredDuplicates = transcriptsToRender.filter(({ id }) => {
+    if (seenIds.has(id)) {
       return false;
-    } else {
-      seenIds.add(fingerprint);
-      return true;
     }
+    seenIds.add(id);
+    return true;
   });
 
   return filteredDuplicates;
