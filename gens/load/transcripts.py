@@ -109,14 +109,16 @@ def build_transcripts(
                 raise ValueError(f"Expected an ID, found: {transcript_id}")
 
             if transc.feature == "transcript":
-                selected_mane: dict[str, str] = mane_info.get(transcript_id, {})
+                version = transc.attribs.get("transcript_version", "")
+                mane_id = f"{transcript_id}.{version}" if version else transcript_id
+                selected_mane = mane_info.get(mane_id, {}) if "." in mane_id else {}
 
                 is_canonical = genome_build == GenomeBuild.HG38 and transc.is_canonical
                 if not is_canonical and canonical_transcripts is not None:
                     is_canonical = (
                         transc.attribs.get("gene_id", ""),
                         transcript_id,
-                        transc.attribs.get("transcript_version", ""),
+                        version,
                     ) in canonical_transcripts
                 if not selected_mane and is_canonical:
                     selected_mane = {"mane_status": ENSEMBL_CANONICAL}
@@ -202,7 +204,7 @@ def make_transcript_entry(
 
 
 def parse_mane_transc(mane_file: Iterable[str]) -> dict[str, dict[str, str]]:
-    """Index the MANE summary by Ensembl transcript ID."""
+    """Index the MANE summary by versioned Ensembl transcript ID."""
     mane_info: dict[str, dict[str, str]] = {}
     LOG.info("parsing mane transcripts")
     creader = csv.DictReader(mane_file, delimiter="\t")
@@ -210,8 +212,7 @@ def parse_mane_transc(mane_file: Iterable[str]) -> dict[str, dict[str, str]]:
     if not required_columns.issubset(creader.fieldnames or []):
         raise ValueError("Invalid MANE summary header")
     for row in creader:
-        ensemble_nuc = row["Ensembl_nuc"].split(".")[0]
-        mane_info[ensemble_nuc] = {
+        mane_info[row["Ensembl_nuc"]] = {
             "hgnc_id": row["HGNC_ID"].replace("HGNC:", ""),
             "refseq_id": row["RefSeq_nuc"],
             "mane_status": row["MANE_status"],

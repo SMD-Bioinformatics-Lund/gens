@@ -50,7 +50,8 @@ def test_load_transcripts_invokes_crud(
                 ".",
                 "+",
                 ".",
-                'gene_id "G1"; gene_name "GENE1"; transcript_id "t1"; transcript_biotype "protein_coding";',
+                'gene_id "G1"; gene_name "GENE1"; transcript_id "t1"; '
+                'transcript_version "1"; transcript_biotype "protein_coding";',
             ]
         )
         + "\t"
@@ -59,7 +60,7 @@ def test_load_transcripts_invokes_crud(
     mane = tmp_path / "mane.txt"
     mane.write_text(
         "Ensembl_nuc\tHGNC_ID\tRefSeq_nuc\tMANE_status\n"
-        "t1\tHGNC:1\trs1\tMANE Select\n"
+        "t1.1\tHGNC:1\trs1\tMANE Select\n"
     )
 
     assert cli_load.transcripts.callback is not None
@@ -204,12 +205,18 @@ def test_grch38_prioritizes_mane_and_uses_gtf_tags(cli_load, tmp_path, db, with_
         + _gtf_transcript("ensembl", canonical_tag=True)
         + _gtf_transcript("table-only").replace("ENSG00000159216", "G2")
         + _gtf_transcript("alternative")
+        + _gtf_transcript("older", version="2")
+        + _gtf_transcript("older-canonical", version="2", canonical_tag=True)
+        + _gtf_transcript("unversioned").replace('transcript_version "1"; ', "")
     )
     mane = tmp_path / "mane.txt"
     mane.write_text(
         "Ensembl_nuc\tHGNC_ID\tRefSeq_nuc\tMANE_status\n"
         "select.1\tHGNC:10471\tNM_1\tMANE Select\n"
         "clinical.1\tHGNC:10471\tNM_2\tMANE Plus Clinical\n"
+        "older.3\tHGNC:10471\tNM_3\tMANE Select\n"
+        "older-canonical.3\tHGNC:10471\tNM_4\tMANE Select\n"
+        "unversioned\tHGNC:10471\tNM_5\tMANE Select\n"
     )
     args = ["transcripts", "--genome-build", "38", "--file", str(gtf), "-m", str(mane)]
     if with_tables:
@@ -228,7 +235,11 @@ def test_grch38_prioritizes_mane_and_uses_gtf_tags(cli_load, tmp_path, db, with_
         "ensembl": ENSEMBL_CANONICAL,
         "table-only": ENSEMBL_CANONICAL if with_tables else None,
         "alternative": None,
+        "older": None,
+        "older-canonical": ENSEMBL_CANONICAL,
+        "unversioned": None,
     }
+    assert db.transcripts.find_one({"transcript_id": "older"})["refseq_id"] is None
 
 
 @pytest.mark.parametrize(
