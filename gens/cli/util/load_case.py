@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 import click
 import yaml
@@ -15,6 +16,7 @@ class YamlConfigModel(BaseModel):
 class CaseSampleAnnotationConfig(YamlConfigModel):
     file: Path
     name: str
+    format: Literal["bed", "tsv"] = "bed"
 
 
 class CaseSampleConfig(YamlConfigModel):
