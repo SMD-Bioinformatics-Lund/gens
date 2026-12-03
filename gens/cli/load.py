@@ -134,13 +134,12 @@ def sample(
         sex=sex,
         force=force,
     )
-    if was_added:
-        click.secho("Finished adding a new sample to database ✔", fg="green")
-    else:
-        click.secho(
-            "Failed to add sample ✘",
-            fg="red",
+    if not was_added:
+        raise click.ClickException(
+            f'Sample "{sample_id}" already exists in case "{case_id}" '
+            f"(build {genome_build})."
         )
+    click.secho("Finished adding a new sample to database ✔", fg="green")
 
 
 @load.command("case")
@@ -149,6 +148,7 @@ def case(config_file: Path) -> None:
     """Load a full case from YAML including samples, sample metadata and sample annotations."""
     case_config = load_case_config(config_file)
     base_dir = config_file.parent
+    duplicate_samples: list[str] = []
     total_meta_file_refs = 0
     total_sample_annotations = 0
 
@@ -162,7 +162,7 @@ def case(config_file: Path) -> None:
             for path in sample_config.meta_files
         ]
 
-        load_sample_data(
+        was_added = load_sample_data(
             sample_id=sample_config.sample_id,
             genome_build=case_config.genome_build,
             baf=resolve_existing_path(
@@ -180,6 +180,10 @@ def case(config_file: Path) -> None:
             sex=sample_config.sex,
             force=False,
         )
+        if not was_added:
+            duplicate_samples.append(sample_config.sample_id)
+            continue
+
         total_meta_file_refs += len(sample_meta_file_paths)
         click.secho(
             (
@@ -212,14 +216,18 @@ def case(config_file: Path) -> None:
                 fg="cyan",
             )
 
+    summary = (
+        f"{len(case_config.samples) - len(duplicate_samples)} sample(s), "
+        f"{total_meta_file_refs} meta file reference(s), and "
+        f"{total_sample_annotations} sample annotation track(s)"
+    )
+    if duplicate_samples:
+        raise click.ClickException(
+            f'Loaded {summary} for case "{case_config.case_id}". '
+            f'Duplicate sample(s): {", ".join(duplicate_samples)}'
+        )
     click.secho(
-        (
-            f'Finished loading case "{case_config.case_id}" '
-            f"with {len(case_config.samples)} sample(s), "
-            f"{total_meta_file_refs} meta file reference(s), and "
-            f"{total_sample_annotations} sample annotation track(s)"
-        ),
-        fg="green",
+        f'Finished loading case "{case_config.case_id}" with {summary}', fg="green"
     )
 
 
