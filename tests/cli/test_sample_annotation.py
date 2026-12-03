@@ -1,7 +1,9 @@
+import asyncio
 from pathlib import Path
 from types import ModuleType
 
 import mongomock
+from click.testing import CliRunner
 
 from gens.db.collections import (
     SAMPLE_ANNOTATION_TRACKS_COLLECTION,
@@ -9,6 +11,7 @@ from gens.db.collections import (
 )
 from gens.models.genomic import GenomeBuild
 from gens.models.sample_annotation import SampleAnnotationTrack
+from gens.routes.sample_annotations import get_sample_annotation_record_route
 
 
 def _write_bed(path: Path, start: int, end: int) -> None:
@@ -24,7 +27,7 @@ def test_load_sample_annotation_creates_documents(
     db: mongomock.Database,
 ) -> None:
 
-    bed_file = tmp_path / "track.bed"
+    bed_file = tmp_path / "track.tsv"
     _write_bed(bed_file, 0, 10)
 
     cli_load.sample_annotation.callback(
@@ -49,6 +52,45 @@ def test_load_sample_annotation_creates_documents(
     assert rec["chrom"] == "1"
     assert rec["start"] == 1
     assert rec["end"] == 10
+
+
+def test_load_sample_annotation_tsv_preserves_interval_comments(
+    cli_load: ModuleType,
+    tmp_path: Path,
+    db: mongomock.Database,
+) -> None:
+    tsv_file = tmp_path / "track.tsv"
+    tsv_file.write_text(
+        "chromosome\tstart\tend\tname\tcomments\n"
+        "1\t10\t20\tUPD\tCandidate interval; Review pending\n"
+    )
+
+    result = CliRunner().invoke(
+        cli_load.sample_annotation,
+        [
+            "--sample-id",
+            "sample1",
+            "--case-id",
+            "caseA",
+            "--genome-build",
+            "38",
+            "--file",
+            str(tsv_file),
+            "--name",
+            "UPD",
+            "--tsv",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+
+    record = db.get_collection(SAMPLE_ANNOTATIONS_COLLECTION).find_one({})
+    assert record is not None
+    details = asyncio.run(get_sample_annotation_record_route(record["_id"], db))
+    assert (details.start, details.end) == (11, 20)
+    assert [comment.comment for comment in details.comments] == [
+        "Candidate interval",
+        "Review pending",
+    ]
 
 
 def test_load_sample_annotation_updates_existing(

@@ -495,6 +495,10 @@ def test_load_case_cli_from_yaml(
     (annots_dir / "child_events.bed").write_text(
         "1\t10\t20\tchild event\t0\t+\t.\t.\trgb(0,0,255)\n"
     )
+    (annots_dir / "child_review.tsv").write_text(
+        "chromosome\tstart\tstop\tname\tcomments\n"
+        "1\t10\t20\tchild event\tReview pending\n"
+    )
 
     config_path = tmp_path / "case.yml"
     config_path.write_text(
@@ -514,6 +518,9 @@ def test_load_case_cli_from_yaml(
             "    sample_annotations:\n"
             "      - file: annotations/child_events.bed\n"
             "        name: child-events\n"
+            "      - file: annotations/child_review.tsv\n"
+            "        name: child-review\n"
+            "        format: tsv\n"
             "  - sample_id: mother\n"
             "    baf: tracks/mother.baf.gz\n"
             "    coverage: tracks/mother.cov.gz\n"
@@ -566,14 +573,21 @@ def test_load_case_cli_from_yaml(
 
     sample_tracks = db.get_collection(SAMPLE_ANNOTATION_TRACKS_COLLECTION)
     sample_annots = db.get_collection(SAMPLE_ANNOTATIONS_COLLECTION)
-    assert sample_tracks.count_documents({}) == 1
-    assert sample_annots.count_documents({}) == 1
+    assert sample_tracks.count_documents({}) == 2
+    assert sample_annots.count_documents({}) == 2
 
-    sample_track_doc = sample_tracks.find_one({})
+    sample_track_doc = sample_tracks.find_one({"name": "child-events"})
     assert sample_track_doc is not None
     assert sample_track_doc["sample_id"] == "child"
     assert sample_track_doc["case_id"] == "case_trio"
-    assert sample_track_doc["name"] == "child-events"
+
+    review_track = sample_tracks.find_one({"name": "child-review"})
+    assert review_track is not None
+    review_record = sample_annots.find_one({"track_id": review_track["_id"]})
+    assert review_record is not None
+    assert [comment["comment"] for comment in review_record["comments"]] == [
+        "Review pending"
+    ]
 
 
 def test_load_case_cli_from_yaml_without_display_case_id(
