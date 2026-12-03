@@ -357,14 +357,19 @@ def transcripts(file: str, mane: str, genome_build: GenomeBuild) -> None:
 def chromosomes(genome_build: GenomeBuild, file: Path | None, timeout: int) -> None:
     """Load chromosome size information into the database."""
 
-    db = cli_db.get_cli_db([CHROMSIZES_COLLECTION])
-
     # Get chromosome info from ensemble
     # If file is given, use sizes from file else download chromsizes from ebi
     if file is not None:
         LOG.info("File is provided, loading from file")
         with open_text_or_gzip(str(file)) as fh:
             assembly_info = json.load(fh)
+        expected_assembly = f"GRCh{genome_build.value}"
+        for field in ("assembly_name", "default_coord_system_version"):
+            assembly = assembly_info.get(field)
+            if assembly and str(assembly).split(".", 1)[0] != expected_assembly:
+                raise click.UsageError(
+                    f"Chromosome file declares {assembly}. Expected {expected_assembly}."
+                )
     else:
         LOG.info("Retrieving online")
         assembly_info = get_assembly_info(genome_build, timeout=timeout)
@@ -383,6 +388,7 @@ def chromosomes(genome_build: GenomeBuild, file: Path | None, timeout: int) -> N
     except Exception as err:
         raise click.UsageError(str(err))
 
+    db = cli_db.get_cli_db([CHROMSIZES_COLLECTION])
     # remove old entries
     res = db[CHROMSIZES_COLLECTION].delete_many({"genome_build": int(genome_build)})
     LOG.info(

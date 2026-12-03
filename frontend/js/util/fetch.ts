@@ -1,6 +1,15 @@
 // Fetch.js
 // functions for making api requests to Gens
 
+export class HttpError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(`HTTP ${status}: ${message}`);
+  }
+}
+
 async function request(
   url: string,
   params: string,
@@ -31,7 +40,7 @@ async function request(
 
   if (response.status !== 200) {
     const text = await response.text();
-    throw new Error(`HTTP ${response.status}: ${text}`);
+    throw new HttpError(response.status, text);
   }
 
   const result = await response.json();

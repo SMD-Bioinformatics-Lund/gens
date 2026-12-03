@@ -6,13 +6,17 @@ from pydantic import ValidationError
 from pymongo.database import Database
 
 from gens.adapters.base import InterpretationAdapter
-from gens.crud.scout import VariantNotFoundError, VariantValidationError
+from gens.crud.scout import (
+    VariantGenomeBuildError,
+    VariantNotFoundError,
+    VariantValidationError,
+)
 from gens.models.annotation import (
     GeneListRecord,
     SimplifiedVariantRecord,
     VariantRecord,
 )
-from gens.models.genomic import GenomicRegion, VariantCategory
+from gens.models.genomic import GenomeBuild, GenomicRegion, VariantCategory
 
 LOG = logging.getLogger(__name__)
 
@@ -29,6 +33,8 @@ class ScoutMongoAdapter(InterpretationAdapter):
         sample_name: str,
         region: GenomicRegion,
         variant_category: VariantCategory,
+        *,
+        genome_build: GenomeBuild | None = None,
     ) -> list[SimplifiedVariantRecord]:
         valid_genotype_calls = ["0/1", "1/1"]
         query: dict[str, Any] = {
@@ -49,6 +55,21 @@ class ScoutMongoAdapter(InterpretationAdapter):
             query = {
                 **query,
             }
+        if genome_build is not None:
+            case = self._db.get_collection("case").find_one(
+                {"_id": case_id}, {"genome_build": True}
+            )
+            if case is None:
+                return []
+            scout_build = str(case.get("genome_build"))
+            if scout_build != str(genome_build.value):
+                actual = (
+                    f"GRCh{scout_build}" if scout_build in {"37", "38"} else "unknown"
+                )
+                raise VariantGenomeBuildError(
+                    f"Scout case genome build is {actual}. Gens requested GRCh{genome_build.value}."
+                )
+
         projection: dict[str, bool] = {}
         LOG.info("Query variant database: %s", query)
 

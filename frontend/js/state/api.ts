@@ -476,8 +476,6 @@ export class API {
       this.variantsSampleChromCache[sampleKey][categoryChromCacheKey] !==
       undefined;
     if (!isCached) {
-      // Note: The genome build is ignored when running this
-      // with a Scout backend
       const query = {
         sample_id: sample.sampleId,
         case_id: sample.caseId,

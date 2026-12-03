@@ -1,5 +1,6 @@
 import { STYLE } from "../../../constants";
 import { GensSession } from "../../../state/gens_session";
+import { HttpError } from "../../../util/fetch";
 import { BandTrack } from "../../tracks/band_track";
 import { DataTrack } from "../../tracks/base_tracks/data_track";
 import { DotTrack } from "../../tracks/dot_track";
@@ -189,17 +190,22 @@ export function getBandTrack(
     setExpandedHeight(setting.trackId, expandedHeight);
     // updateDataTrackSettings(setting.trackId, updatedSetting);
   };
-  const getRenderData = () => {
-    async function getBandTrackData(
-      getAnnotation: () => Promise<RenderBand[]>,
-    ): Promise<BandTrackData> {
-      const bands = await getAnnotation();
-      return {
-        bands,
-      };
+  const getRenderData = async (): Promise<BandTrackData> => {
+    try {
+      return { bands: await getRenderBands() };
+    } catch (error) {
+      if (
+        setting.trackType === "variant" &&
+        error instanceof HttpError &&
+        error.status === 409
+      ) {
+        return {
+          bands: [],
+          notice: "Scout variants unavailable for this genome build",
+        };
+      }
+      throw error;
     }
-
-    return getBandTrackData(getRenderBands);
   };
   const openContextMenu = (id) => {
     let contextMenuFn: (id: string) => void;

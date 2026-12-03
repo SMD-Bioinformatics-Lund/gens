@@ -5,7 +5,7 @@ from gens.models.annotation import (
     SimplifiedVariantRecord,
     VariantRecord,
 )
-from gens.models.genomic import GenomicRegion, VariantCategory
+from gens.models.genomic import GenomeBuild, GenomicRegion, VariantCategory
 
 
 class InterpretationAdapter(ABC):
@@ -21,6 +21,8 @@ class InterpretationAdapter(ABC):
         sample_name: str,
         region: GenomicRegion,
         variant_category: VariantCategory,
+        *,
+        genome_build: GenomeBuild | None = None,
     ) -> list[SimplifiedVariantRecord]:
         """Return variants for a sample within a case, in the specified region (chromosome and position range)"""
 

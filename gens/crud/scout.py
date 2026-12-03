@@ -21,6 +21,10 @@ class VariantNotFoundError(Exception):
     pass
 
 
+class VariantGenomeBuildError(Exception):
+    """The Scout case genome build could not be matched to the viewer."""
+
+
 def get_variants(
     case_id: str,
     sample_name: str,
