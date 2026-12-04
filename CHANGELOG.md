@@ -13,6 +13,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- Include phased alternate genotypes in Scout variant tracks. [PR link TBD]
+
 ## 4.6.2
 
 ### Changed
