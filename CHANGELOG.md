@@ -11,6 +11,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
+- Use build-specific transcript references and display Ensembl canonical transcripts on GRCh37 and MANE and Ensembl canonical transcripts on GRCh38. Use `gens load transcripts --replace` to refresh an existing build. [PR link TBD]
+
 ### Fixed
 
 ## 4.6.2
