@@ -15,7 +15,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
-- Keep the ideogram position marker visible when zoomed into a narrow region. [PR link TBD]
+- Keep the ideogram position marker visible when zoomed far in. [#761](https://github.com/SMD-Bioinformatics-Lund/gens/pull/761)
 
 ## 4.6.2
 
