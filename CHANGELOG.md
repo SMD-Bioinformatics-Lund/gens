@@ -15,7 +15,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
-- Show all available annotation tracks in the track picker. [PR link TBD]
+- Show all available annotation tracks in the track picker. [#760](https://github.com/SMD-Bioinformatics-Lund/gens/pull/760)
 
 ## 4.6.2
 
