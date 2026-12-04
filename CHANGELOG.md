@@ -11,6 +11,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
+- Expand the viewer and admin guides with transcript selection, main-sample behavior, layout profiles, and data-loading guidance. [PR link TBD]
+
 ### Fixed
 
 ## 4.6.2
