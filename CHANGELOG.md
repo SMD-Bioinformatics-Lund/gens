@@ -13,6 +13,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- Keep delayed responses from an earlier view from overwriting the current track data. [PR link TBD]
+
 ## 4.6.2
 
 ### Changed
