@@ -119,9 +119,7 @@ def sample(
         if meta_results.file_name in existing_file_names:
             click.echo(f"Meta data {meta_results.file_name} already exists on sample")
             if not force:
-                if not click.confirm("Proceed with update?", default=False):
-                    click.echo("Aborted")
-                    return
+                click.confirm("Proceed with update?", default=False, abort=True)
 
         # Overwrite existing meta with the same name
         sample_obj.meta = [
