@@ -15,6 +15,7 @@
   "main": "gens.ts",
   "scripts": {
     "build": "gulp build",
+    "ci:local": "npm run build && npm test && npm run typecheck && npm run lint && python -m pytest tests && python -m pylint --fail-under 9 gens && python -m mypy gens",
     "buildcp": "gulp build && cp --verbose build/js/gens.min.js gens/blueprints/gens/static/ && cp --verbose build/css/*.css gens/blueprints/home/static/ && cp --verbose build/css/*.css gens/blueprints/gens/static/",
     "buildcpjs": "gulp build && cp --verbose build/js/gens.min.js gens/blueprints/gens/static/",
     "eslint": "eslint frontend",
