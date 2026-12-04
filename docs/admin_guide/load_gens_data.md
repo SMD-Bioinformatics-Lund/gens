@@ -17,20 +17,45 @@ gens load chromosomes --genome-build 38
 This will fetch the karyotype for the selected build and replace any previous entries.
 
 Optionally, you can provide a local JSON assembly file with `--file` instead of downloading data.
+Use a file for the build selected with `--genome-build`. With
+`clinical-audit/04-genome-builds`, Gens checks the `assembly_name` and
+`default_coord_system_version` fields when present and rejects a conflicting
+build before replacing any entries.
 
 ## Gene information
 
-Genes and transcripts are loaded from a reference GTF together with a MANE summary. Download the files for the genome build you plan to use and run the loader.
+`gens load transcripts` stores all supported transcripts in the GTF. Select the assembly with `-b` or `--genome-build`. The Genes and gene list tracks show Ensembl canonical transcripts on GRCh37 and MANE Select, MANE Plus Clinical and Ensembl canonical transcripts on GRCh38.
+
+### GRCh37 (hg19)
+
+Use the Ensembl release 87 GTF and the two tables from its matching core database. The GTF lacks canonical transcript tags. Gens looks up each gene's canonical transcript in the tables and matches its Ensembl gene ID, transcript ID and transcript version to the GTF.
 
 ```bash
-# download reference files
-curl --silent --output ./Homo_sapiens.GRCh38.113.gtf.gz https://ftp.ensembl.org/pub/release-113/gtf/homo_sapiens/Homo_sapiens.GRCh38.113.gtf.gz
-curl --silent --output ./MANE.GRCh38.v1.4.summary.txt.gz https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.4/MANE.GRCh38.v1.4.summary.txt.gz
-# load files into database
-gens load transcripts --file Homo_sapiens.GRCh38.113.gtf.gz --mane MANE.GRCh38.v1.4.summary.txt.gz -b 38
+curl -fLO https://ftp.ensembl.org/pub/grch37/release-87/gtf/homo_sapiens/Homo_sapiens.GRCh37.87.gtf.gz
+curl -fLO https://ftp.ensembl.org/pub/grch37/release-87/mysql/homo_sapiens_core_87_37/gene.txt.gz
+curl -fLO https://ftp.ensembl.org/pub/grch37/release-87/mysql/homo_sapiens_core_87_37/transcript.txt.gz
+gens load transcripts -b 37 --file Homo_sapiens.GRCh37.87.gtf.gz \
+    --gene-table gene.txt.gz --transcript-table transcript.txt.gz
 ```
 
-Annotation tracks can be loaded into the database as `bed`, `aed`, or `tsv`.
+### GRCh38 (hg38)
+
+The GRCh38 MANE summary is required. It supplies the MANE status, HGNC ID and RefSeq ID for matching transcripts. Gens recognizes the GTF's `Ensembl_canonical` tag on other transcripts.
+
+```bash
+curl -fLO https://ftp.ensembl.org/pub/release-113/gtf/homo_sapiens/Homo_sapiens.GRCh38.113.gtf.gz
+curl -fLO https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.4/MANE.GRCh38.v1.4.summary.txt.gz
+gens load transcripts -b 38 --file Homo_sapiens.GRCh38.113.gtf.gz \
+    --mane MANE.GRCh38.v1.4.summary.txt.gz
+```
+
+You can also supply both Ensembl core tables from the same **GRCh38 release as the GTF**. They add canonical assignments where the GTF lacks a tag. MANE status takes precedence. For release 113, download the tables into a `GRCh38` directory and add `--gene-table GRCh38/gene.txt.gz --transcript-table GRCh38/transcript.txt.gz` to the command. [Gene table](https://ftp.ensembl.org/pub/release-113/mysql/homo_sapiens_core_113_38/gene.txt.gz), [transcript table](https://ftp.ensembl.org/pub/release-113/mysql/homo_sapiens_core_113_38/transcript.txt.gz).
+
+### Updating an existing build
+
+The loader appends transcripts by default. To correct an existing hg19 installation or refresh either build, supply its complete reference files and add `--replace`. Gens replaces that build's transcripts and refreshes the transcript cache timestamp after the import succeeds.
+
+Gens runs one transcript import at a time. With `--replace`, viewers keep seeing the previous reference until the new one is ready. If a terminated loader leaves the temporary MongoDB collection `transcripts_loading` behind, confirm that all transcript imports have stopped, drop `transcripts_loading`, and reload that build's complete reference with `--replace`.
 
 ## Loading samples into Gens
 
@@ -63,6 +88,10 @@ Loaded samples are organized by case and genome build. For example, you can comp
 
 If you want a display label that differs from the internal case ID, add `--display-case-id`.
 
+With the duplicate-load handling in `fix/754-sample-load-status`
+(also available as `clinical-audit/03-case-reload`), loading an existing
+sample for the same case and build without `--force` exits with a nonzero status.
+
 ### Updating an existing sample
 
 Use `gens update sample` to update sample fields after loading (for example sample type, sex, BAF/coverage paths, or metadata).
@@ -83,11 +112,20 @@ Notes:
 * `--sample-id`, `--case-id`, and `--genome-build` identify the sample to update.
 * `--meta` replaces existing metadata with the same file name on that sample.
 * Without `--force`, Gens asks for confirmation before overwriting existing metadata.
+  With the duplicate-load handling described above, declining the prompt exits
+  with a nonzero status.
 * Repeat the command with a different `--meta` file to update multiple metadata files.
 
 ### Loading a full case
 
 Alternatively, you can load a full case from a Gens YAML file.
+
+With the duplicate-load handling described above, a case load skips existing
+samples and their metadata and annotations, continues loading new samples,
+and exits with a nonzero status if it encountered any duplicates. The summary
+reports what was loaded and which samples were skipped. New samples are
+already stored when the command reports the duplicates. Use
+`gens update sample` to update existing sample fields or metadata.
 
 Example (only `case_id`, `genome_build` and samples `sample_id`, `baf` and `coverage` are mandatory):
 
@@ -192,6 +230,29 @@ gens load sample-annotation \
 ```
 
 If a track with the same name already exists for that sample/case/build, add `--force` to overwrite without confirmation.
+
+#### Sample annotation TSV files
+
+With `feat/sample-annotation-tsv`, use the [annotation TSV format](#tsv-format)
+for sample tracks. To load one directly, use the command above with `--tsv`
+and a TSV file. In a case YAML file, set `format: tsv` on the annotation entry.
+
+```yaml
+case_id: demo-case
+genome_build: 38
+samples:
+  - sample_id: demo-sample
+    baf: data/demo.baf.bed.gz
+    coverage: data/demo.cov.bed.gz
+    sample_annotations:
+      - name: CNV calls
+        file: tracks/cnv_calls.tsv
+        format: tsv
+```
+
+Relative paths are resolved from the case YAML file. BED is the default when
+`format` is omitted. Each TSV needs at least one interval, and its optional
+`comments` column appears in the interval details panel.
 
 ## Loading annotation tracks
 

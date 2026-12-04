@@ -89,6 +89,30 @@ Configuration options. Note that double underscores (`__`) are used to denote su
   For email-based login where LDAP DN uses `uid`, use:
   `uid={uid},ou=people,dc=example,dc=com`
 
+### Scout variant tracks
+
+With `clinical-audit/04-genome-builds`, requests to
+`GET /api/tracks/variants` must include the `genome_build` query parameter
+(`37` or `38`). If the Scout case declares a different build, the API
+returns HTTP 409. Check that the Gens sample and the Scout case use the same
+assembly before retrying.
+
+### Remember-me cookies
+
+The `add-flask-login-cockie-settings` branch adds the following top-level TOML
+settings. It separates the remember-me cookie lifetime from
+`login_session_lifetime`, which controls the Flask session.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `remember_cookie_duration` | 30 days | Time before the remember-me cookie expires. |
+| `remember_cookie_domain` | Unset | An unset domain limits the cookie to the host that set it. |
+| `remember_cookie_path` | `/` | URL path for which the cookie is sent. |
+| `remember_cookie_secure` | `true` | Sends the cookie only over HTTPS. |
+| `remember_cookie_httponly` | `true` | Prevents JavaScript from reading the cookie. |
+| `remember_cookie_refresh_each_request` | `false` | Set to `true` to extend the expiry on each request. |
+| `remember_cookie_same_site` | Unset | Set to `"Lax"` or `"Strict"` to control cross-site cookie behavior. |
+
 ## User management CLI
 
 Use the CLI to manage users in the Gens user collection:
