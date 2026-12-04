@@ -5,11 +5,13 @@ This project adheres to [Semantic Versioning](http://semver.org/)
 
 About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
-## TBD
+## 4.6.3
 
 ### Added
 
 ### Changed
+
+- Bump the application version to 4.6.3. [PR link TBD]
 
 ### Fixed
 
