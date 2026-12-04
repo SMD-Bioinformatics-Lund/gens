@@ -13,6 +13,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- Match reference transcripts by identity and keep distinct transcripts separate when displaying gene tracks. [PR link TBD]
+
 ## 4.6.2
 
 ### Changed
