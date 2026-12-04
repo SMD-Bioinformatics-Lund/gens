@@ -266,6 +266,7 @@ export class SettingsMenu extends ShadowBaseElement {
   private geneListSelect: ChoiceSelect;
   private colorBySelect: ChoiceSelect;
   private sampleSelect: ChoiceSelect;
+  private availableSampleKeys: string[] = [];
   private mainSampleSelect: ChoiceSelect;
   private addSampleButton: IconButton;
   private bandTrackCollapsedHeightElem: HTMLInputElement;
@@ -624,16 +625,23 @@ export class SettingsMenu extends ShadowBaseElement {
   }
 
   private setupSampleSelect() {
-    this.sampleSelect.setValues(this.getAllSamples().map(getSampleChoice));
-  }
-
-  updateSampleCaseLabels(caseId: string) {
-    const choices = this.getAllSamples()
-      .filter((sample) => sample.caseId === caseId)
-      .map(getSampleChoice);
-    if (choices.length) {
-      this.sampleSelect.updateLabels(choices);
+    const samples = this.getAllSamples();
+    const sampleKeys = samples.map(getSampleKey);
+    if (
+      sampleKeys.length === this.availableSampleKeys.length &&
+      sampleKeys.every((key, index) => key === this.availableSampleKeys[index])
+    ) {
+      this.sampleSelect.clearSelection();
+      return;
     }
+
+    this.sampleSelect.setValues(
+      samples.map((sample, index) => ({
+        value: sampleKeys[index],
+        label: `${sample.sampleId}, case: ${getCaseLabel(sample.caseId, sample.displayCaseId)}`,
+      })),
+    );
+    this.availableSampleKeys = sampleKeys;
   }
 
   private updateCaseAliasSection() {
@@ -847,13 +855,6 @@ export class SettingsMenu extends ShadowBaseElement {
 //     );
 //     return sources;
 //   }
-
-function getSampleChoice(sample: Sample) {
-  return {
-    value: getSampleKey(sample),
-    label: `${getSampleLabel(sample.sampleId, sample.sampleAlias)}, case: ${getCaseLabel(sample.caseId, sample.displayCaseId, sample.caseAlias)}`,
-  };
-}
 
 function getMainSampleChoices(
   samples: Sample[],
