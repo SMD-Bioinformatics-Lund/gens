@@ -5,13 +5,15 @@ This project adheres to [Semantic Versioning](http://semver.org/)
 
 About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
-## TBD
+## 4.6.3
 
 ### Added
 
 - Load sample annotation tracks from TSV files with `--tsv` or `format: tsv` in case YAML. Optional comments appear in the interval details. [PR link TBD]
 
 ### Changed
+
+- Bump the application version to 4.6.3. [PR link TBD]
 
 ### Fixed
 
