@@ -124,7 +124,7 @@ export class ChoiceSelect extends ShadowBaseElement {
         removeItemButton: isMultipleMode,
         itemSelectText: "",
         shouldSort: false,
-        renderChoiceLimit: 20,
+        renderChoiceLimit: this.hasAttribute("show-all-choices") ? -1 : 20,
         searchResultLimit: 50,
       });
 

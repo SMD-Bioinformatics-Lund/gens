@@ -105,7 +105,7 @@ template.innerHTML = String.raw`
     <div class="header">Annotation sources</div>
   </div>
   <div>
-    <choice-select id="annotation-select" multiple></choice-select>
+    <choice-select id="annotation-select" multiple show-all-choices></choice-select>
   </div>
   <!-- FIXME: Bring back / unhide when institute question is resolved, i.e. gene lists are interesting in the context of an institute -->
   <div class="header-row" hidden>
