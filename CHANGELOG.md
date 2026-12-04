@@ -11,6 +11,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
+- Bump the application version to 4.6.3. [PR link TBD]
+
 ### Fixed
 
 ## 4.6.2
