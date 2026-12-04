@@ -13,6 +13,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- Keep the ideogram position marker visible when zoomed into a narrow region. [PR link TBD]
+
 ## 4.6.2
 
 ### Changed
