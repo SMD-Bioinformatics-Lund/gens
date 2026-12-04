@@ -13,6 +13,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- Exit with a nonzero status on duplicate sample loads or cancelled metadata overwrites. Case loads still add new samples and report which duplicates were skipped. [PR link TBD]
+
 ## 4.6.2
 
 ### Changed
