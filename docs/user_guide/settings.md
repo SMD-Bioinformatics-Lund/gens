@@ -7,7 +7,8 @@
  * [Selecting multiple annotations](#selecting-multiple-annotations) 
  * [Navigating to highlights](#navigating-to-highlights)
  * [Highlight tracks by annotation](#highlight-tracks-by-annotation)
- * [View, add and remove samples](#view-add-and-remove-samples)
+ * [Add or remove a sample](#add-or-remove-a-sample)
+ * [Save and restore a layout](#save-and-restore-a-layout)
 
 ## Overview
 
@@ -64,4 +65,16 @@ Samples can be added and removed from the track view. Adding a new track will cr
 Removing a sample will remove all related tracks.
 
 ![Add or remove a sample](https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/settings_gifs/add_and_remove_samples.gif)
+
+## Save and restore a layout
+
+In **Settings → User profile**, check **Current profile key** to see which
+layout applies. Gens groups layouts by the combination of sample types in the
+viewer. For example, a tumor-only view and a tumor/normal view use different
+profiles.
+
+- **Export profile settings** downloads the current settings as a JSON file.
+- **Import profile settings** applies settings from an exported JSON file.
+- **Reset profile** restores the administrator's default for the current
+  profile when one is configured, or the built-in layout otherwise.
 

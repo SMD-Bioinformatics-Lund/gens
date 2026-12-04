@@ -17,6 +17,10 @@ gens load chromosomes --genome-build 38
 This will fetch the karyotype for the selected build and replace any previous entries.
 
 Optionally, you can provide a local JSON assembly file with `--file` instead of downloading data.
+Use a file for the build selected with `--genome-build`. With
+`clinical-audit/04-genome-builds`, Gens checks the `assembly_name` and
+`default_coord_system_version` fields when present and rejects a conflicting
+build before replacing any entries.
 
 ## Gene information
 
@@ -84,6 +88,10 @@ Loaded samples are organized by case and genome build. For example, you can comp
 
 If you want a display label that differs from the internal case ID, add `--display-case-id`.
 
+With the duplicate-load handling in `fix/754-sample-load-status`
+(also available as `clinical-audit/03-case-reload`), loading an existing
+sample for the same case and build without `--force` exits with a nonzero status.
+
 ### Updating an existing sample
 
 Use `gens update sample` to update sample fields after loading (for example sample type, sex, BAF/coverage paths, or metadata).
@@ -104,11 +112,20 @@ Notes:
 * `--sample-id`, `--case-id`, and `--genome-build` identify the sample to update.
 * `--meta` replaces existing metadata with the same file name on that sample.
 * Without `--force`, Gens asks for confirmation before overwriting existing metadata.
+  With the duplicate-load handling described above, declining the prompt exits
+  with a nonzero status.
 * Repeat the command with a different `--meta` file to update multiple metadata files.
 
 ### Loading a full case
 
 Alternatively, you can load a full case from a Gens YAML file.
+
+With the duplicate-load handling described above, a case load skips existing
+samples and their metadata and annotations, continues loading new samples,
+and exits with a nonzero status if it encountered any duplicates. The summary
+reports what was loaded and which samples were skipped. New samples are
+already stored when the command reports the duplicates. Use
+`gens update sample` to update existing sample fields or metadata.
 
 Example (only `case_id`, `genome_build` and samples `sample_id`, `baf` and `coverage` are mandatory):
 
@@ -213,6 +230,29 @@ gens load sample-annotation \
 ```
 
 If a track with the same name already exists for that sample/case/build, add `--force` to overwrite without confirmation.
+
+#### Sample annotation TSV files
+
+With `feat/sample-annotation-tsv`, use the [annotation TSV format](#tsv-format)
+for sample tracks. To load one directly, use the command above with `--tsv`
+and a TSV file. In a case YAML file, set `format: tsv` on the annotation entry.
+
+```yaml
+case_id: demo-case
+genome_build: 38
+samples:
+  - sample_id: demo-sample
+    baf: data/demo.baf.bed.gz
+    coverage: data/demo.cov.bed.gz
+    sample_annotations:
+      - name: CNV calls
+        file: tracks/cnv_calls.tsv
+        format: tsv
+```
+
+Relative paths are resolved from the case YAML file. BED is the default when
+`format` is omitted. Each TSV needs at least one interval, and its optional
+`comments` column appears in the interval details panel.
 
 ## Loading annotation tracks
 
