@@ -13,6 +13,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- Reject chromosome-size files that declare a conflicting assembly. Scout variant requests now require the `genome_build` query parameter and return HTTP 409 when the Scout case uses a different build. [PR link TBD]
+
 ## 4.6.2
 
 ### Changed
