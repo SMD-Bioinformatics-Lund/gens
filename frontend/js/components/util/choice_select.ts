@@ -147,6 +147,11 @@ export class ChoiceSelect extends ShadowBaseElement {
     this.choiceElement.setChoices(values);
   }
 
+  clearSelection() {
+    this.choiceElement.removeActiveItems();
+    this.selectElement.selectedIndex = -1;
+  }
+
   getValues(): EventChoice[] {
     return this.choiceElement.getValue() as EventChoice[];
   }
