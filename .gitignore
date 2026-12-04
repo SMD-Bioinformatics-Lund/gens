@@ -51,4 +51,5 @@ gens/static/css/*
 *.min.js
 *.map
 frontend/**/*.js
+local_notes/
 
