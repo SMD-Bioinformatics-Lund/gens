@@ -13,6 +13,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- Refresh screenshot display aliases while preserving the selected sample. [PR link TBD]
+
 ## 4.6.2
 
 ### Changed
