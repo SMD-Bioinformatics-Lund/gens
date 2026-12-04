@@ -16,6 +16,9 @@ from gens.models.genomic import GenomicRegion, VariantCategory
 
 LOG = logging.getLogger(__name__)
 
+VALID_GENOTYPE_CALLS = ["0/1", "1/0", "1/1", "0|1", "1|0", "1|1"]
+
+
 
 class ScoutMongoAdapter(InterpretationAdapter):
 
@@ -30,14 +33,13 @@ class ScoutMongoAdapter(InterpretationAdapter):
         region: GenomicRegion,
         variant_category: VariantCategory,
     ) -> list[SimplifiedVariantRecord]:
-        valid_genotype_calls = ["0/1", "1/0", "1/1", "0|1", "1|0", "1|1"]
         query: dict[str, Any] = {
             "case_id": case_id,
             "category": variant_category,
             "chromosome": region.chromosome,
             "samples": {
                 "$elemMatch": {
-                    "genotype_call": {"$in": valid_genotype_calls},
+                    "genotype_call": {"$in": VALID_GENOTYPE_CALLS},
                     "$or": [{"sample_id": sample_name}, {"display_name": sample_name}],
                 }
             },

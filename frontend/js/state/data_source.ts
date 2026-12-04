@@ -1,4 +1,4 @@
-import { STYLE, VARIANT_COLORS, ZOOM_STEPS } from "../constants";
+import { HETEROZYGOUS_GENOTYPES, STYLE, VARIANT_COLORS, ZOOM_STEPS } from "../constants";
 import { prefixNts, transformMap } from "../util/utils";
 import { API } from "./api";
 
@@ -248,8 +248,6 @@ export function parseTranscripts(
 
   return filteredDuplicates;
 }
-
-const HETEROZYGOUS_GENOTYPES = new Set(["0/1", "1/0", "0|1", "1|0"]);
 
 export function parseVariants(variants: ApiSimplifiedVariant[]): RenderBand[] {
   return variants.map((variant) => {
