@@ -13,6 +13,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- Use the selected main sample consistently in the overview and multi-chromosome coverage and sample annotation tracks. [PR link TBD]
+
 ## 4.6.2
 
 ### Changed
