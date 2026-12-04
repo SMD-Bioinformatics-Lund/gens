@@ -13,6 +13,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- Show all available annotation tracks in the track picker. [PR link TBD]
+
 ## 4.6.2
 
 ### Changed
