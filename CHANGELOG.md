@@ -11,11 +11,9 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
-- Bump the application version to 4.6.3. [PR link TBD]
-
 ### Fixed
 
-- Keep the Add sample picker responsive when applying screenshot display aliases. [PR link TBD]
+- Keep the Add sample picker responsive when applying screenshot display aliases. [#759](https://github.com/SMD-Bioinformatics-Lund/gens/pull/759)
 - Show all available annotation tracks in the track picker. Previously it used the select component's max 20 default, potentially hiding tracks if having many. [#760](https://github.com/SMD-Bioinformatics-Lund/gens/pull/760)
 - Keep the ideogram position marker visible when zoomed far in. [#761](https://github.com/SMD-Bioinformatics-Lund/gens/pull/761)
 
