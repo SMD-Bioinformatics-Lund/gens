@@ -627,6 +627,9 @@ export class SettingsMenu extends ShadowBaseElement {
   private setupSampleSelect() {
     const samples = this.getAllSamples();
     const sampleKeys = samples.map(getSampleKey);
+
+    // Only clear and rebuild when actual underlying samples has changed
+    // This operation is expensive, and can appear as a freeze for a user
     if (
       sampleKeys.length === this.availableSampleKeys.length &&
       sampleKeys.every((key, index) => key === this.availableSampleKeys[index])
