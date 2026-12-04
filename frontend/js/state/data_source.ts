@@ -1,4 +1,9 @@
-import { HETEROZYGOUS_GENOTYPES, STYLE, VARIANT_COLORS, ZOOM_STEPS } from "../constants";
+import {
+  HETEROZYGOUS_GENOTYPES,
+  STYLE,
+  VARIANT_COLORS,
+  ZOOM_STEPS,
+} from "../constants";
 import { prefixNts, transformMap } from "../util/utils";
 import { API } from "./api";
 

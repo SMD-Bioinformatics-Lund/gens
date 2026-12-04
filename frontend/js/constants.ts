@@ -2,11 +2,6 @@
 // Component specific info goes into the STYLE constant
 
 export const HETEROZYGOUS_GENOTYPES = new Set(["0/1", "1/0", "0|1", "1|0"]);
-export const HOMOZYGOUS_GENOTYPES = new Set(["0|0", "1|1"]);
-export const VALID_GENOTYPE_CALLS = new Set([
-  ...HOMOZYGOUS_GENOTYPES,
-  ...HETEROZYGOUS_GENOTYPES,
-]);
 
 export const ZINDICES = {
   trackMarkers: 1000,

@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from pymongo.database import Database
 
 from gens.adapters.base import InterpretationAdapter
+from gens.constants import ALT_GENOTYPE_CALLS
 from gens.crud.scout import VariantNotFoundError, VariantValidationError
 from gens.models.annotation import (
     GeneListRecord,
@@ -15,9 +16,6 @@ from gens.models.annotation import (
 from gens.models.genomic import GenomicRegion, VariantCategory
 
 LOG = logging.getLogger(__name__)
-
-VALID_GENOTYPE_CALLS = ["0/1", "1/0", "1/1", "0|1", "1|0", "1|1"]
-
 
 
 class ScoutMongoAdapter(InterpretationAdapter):
@@ -39,7 +37,7 @@ class ScoutMongoAdapter(InterpretationAdapter):
             "chromosome": region.chromosome,
             "samples": {
                 "$elemMatch": {
-                    "genotype_call": {"$in": VALID_GENOTYPE_CALLS},
+                    "genotype_call": {"$in": ALT_GENOTYPE_CALLS},
                     "$or": [{"sample_id": sample_name}, {"display_name": sample_name}],
                 }
             },
