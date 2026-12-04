@@ -1,4 +1,9 @@
-import { STYLE, VARIANT_COLORS, ZOOM_STEPS } from "../constants";
+import {
+  HETEROZYGOUS_GENOTYPES,
+  STYLE,
+  VARIANT_COLORS,
+  ZOOM_STEPS,
+} from "../constants";
 import { prefixNts, transformMap } from "../util/utils";
 import { API } from "./api";
 
@@ -259,8 +264,9 @@ export function parseVariants(variants: ApiSimplifiedVariant[]): RenderBand[] {
         ? VARIANT_COLORS[variant.sub_category]
         : VARIANT_COLORS.default;
 
-    const color =
-      variant.genotype == "0/1" ? hetHomColors.het : hetHomColors.hom;
+    const color = HETEROZYGOUS_GENOTYPES.has(variant.genotype)
+      ? hetHomColors.het
+      : hetHomColors.hom;
 
     return {
       id,

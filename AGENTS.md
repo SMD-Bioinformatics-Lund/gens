@@ -17,6 +17,11 @@
 - TypeScript/JS: follow ESLint + Prettier defaults; keep modules small and prefer functional utilities in `frontend/js/util/`. Use PascalCase for components, camelCase for functions/variables, and SCSS partials under `frontend/css/`.
 - Naming: tests as `test_*.py`; prefer descriptive file names that mirror feature areas (e.g., `frontend/js/components/SampleTable.ts`).
 
+## Constants
+
+- Define shared frontend constants in `frontend/js/constants.ts` and shared Python constants in `gens/constants.py`. Import existing named values at call sites.
+- Use established domain modules for constants they own, such as MongoDB collection names in `gens/db/collections.py`. Keep configurable defaults in `gens/config.py` or `gens/config.toml`.
+
 ## Testing Guidelines
 - Primary backend tests: pytest in `tests/`; align fixtures with `tests/data/` and prefer parametrized cases for new inputs.
 - Frontend tests: Jest with jsdom; mock DOM/HTTP in `frontend/__mocks__/`.
