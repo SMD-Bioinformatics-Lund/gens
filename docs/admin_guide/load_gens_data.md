@@ -180,7 +180,7 @@ gens load sample \
 
 ### Loading extra sample tracks
 
-Additional tracks linked to a sample can be loaded separately (BED format).
+Additional tracks linked to a sample can be loaded separately. Gens reads them as BED by default.
 
 ```bash
 gens load sample-annotation \
@@ -192,6 +192,8 @@ gens load sample-annotation \
 ```
 
 If a track with the same name already exists for that sample/case/build, add `--force` to overwrite without confirmation.
+
+For a [TSV annotation file](#tsv-format), add `--tsv` to the command or set `format: tsv` on the `sample_annotations` entry in the case YAML. The optional `comments` column appears in the details panel for each interval.
 
 ## Loading annotation tracks
 

@@ -28,8 +28,9 @@ from gens.db.collections import (
     SAMPLE_ANNOTATIONS_COLLECTION,
     SAMPLES_COLLECTION,
 )
-from gens.load.annotations import fmt_bed_to_annotation, parse_bed_file
+from gens.load.annotations import fmt_bed_to_annotation, parse_bed_file, parse_tsv_file
 from gens.load.meta import parse_meta_file
+from gens.models.base import PydanticObjectId
 from gens.models.genomic import GenomeBuild
 from gens.models.sample import SampleInfo, SampleSex
 from gens.models.sample_annotation import SampleAnnotationRecord, SampleAnnotationTrack
@@ -91,6 +92,7 @@ def load_sample_annotation_data(
     file: Path,
     name: str,
     force: bool,
+    is_tsv: bool = False,
 ) -> None:
     db = cli_db.get_cli_db(
         [SAMPLE_ANNOTATION_TRACKS_COLLECTION, SAMPLE_ANNOTATIONS_COLLECTION]
@@ -103,6 +105,37 @@ def load_sample_annotation_data(
         case_id=case_id,
         name=name,
     )
+    if track_in_db is not None and not force:
+        click.confirm(
+            "A sample annotation track with this name already exists for "
+            f"{sample_id}/{case_id} ({genome_build}). Overwrite it?",
+            abort=True,
+        )
+    track_id = track_in_db.track_id if track_in_db is not None else PydanticObjectId()
+
+    if is_tsv:
+        records = parse_tsv_file(file)
+    else:
+        records = (
+            fmt_bed_to_annotation(rec, track_id, genome_build).model_dump()
+            for rec in parse_bed_file(file)
+        )
+
+    annotations = [
+        SampleAnnotationRecord.model_validate(
+            {
+                **rec,
+                "track_id": track_id,
+                "genome_build": genome_build,
+                "sample_id": sample_id,
+                "case_id": case_id,
+            }
+        )
+        for rec in records
+    ]
+    if not annotations:
+        raise click.ClickException("The sample annotation file contains no intervals")
+
     if track_in_db is None:
         track = SampleAnnotationTrack(
             sample_id=sample_id,
@@ -111,29 +144,8 @@ def load_sample_annotation_data(
             description="",
             genome_build=genome_build,
         )
-        track_id = create_sample_annotation_track(track, db)
+        create_sample_annotation_track(track, db, track_id=track_id)
     else:
-        if not force:
-            click.confirm(
-                "A sample annotation track with this name already exists for "
-                f"{sample_id}/{case_id} ({genome_build}). Overwrite it?",
-                abort=True,
-            )
-        track_id = track_in_db.track_id
-
-    bed_records = parse_bed_file(file)
-    annotations = [
-        SampleAnnotationRecord.model_validate(
-            {
-                **fmt_bed_to_annotation(rec, track_id, genome_build).model_dump(),
-                "sample_id": sample_id,
-                "case_id": case_id,
-            }
-        )
-        for rec in bed_records
-    ]
-
-    if track_in_db is not None:
         delete_sample_annotations_for_track(track_id, db)
 
     create_sample_annotations_for_track(annotations, db)

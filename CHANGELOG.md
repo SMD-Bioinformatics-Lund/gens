@@ -9,6 +9,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Added
 
+- Load sample annotation tracks from TSV files with `--tsv` or `format: tsv` in case YAML. Optional comments appear in the interval details. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
+
 ### Changed
 
 ### Fixed

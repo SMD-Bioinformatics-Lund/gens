@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from io import TextIOWrapper
 from pathlib import Path
-from typing import Any, Iterator, Optional, TypeAlias
+from typing import Any, Iterator, TypeAlias
 
 from pydantic import AnyHttpUrl, BaseModel, ValidationError
 from pydantic_core import PydanticCustomError
@@ -279,19 +279,18 @@ def parse_tsv_file(file: Path) -> Iterator[dict[str, Any]]:
 
         reader.fieldnames = [name.lower() for name in reader.fieldnames]
         for row in reader:
-            if "color" in row:
-                color = _parse_color(row["color"])
-            else:
-                color = Color(DEFAULT_COLOUR)
+            color_cell = (row.get("color") or "").strip()
+            color = (
+                Color(DEFAULT_COLOUR)
+                if color_cell in {"", "."}
+                else _parse_color(color_cell)
+            )
 
-            comment_val: Optional[str] = row.get("comments")
             comments: list[Comment] = []
-            if comment_val is not None:
-
-                for part_text in comment_val.split(";"):
-                    part_text = part_text.strip()
-                    comment = Comment(comment=part_text, username="NA")
-                    comments.append(comment)
+            for part_text in (row.get("comments") or "").split(";"):
+                part_text = part_text.strip()
+                if part_text:
+                    comments.append(Comment(comment=part_text, username="NA"))
 
             start = row.get("start")
             end = row.get("stop") or row.get("end")
@@ -308,11 +307,7 @@ def parse_tsv_file(file: Path) -> Iterator[dict[str, Any]]:
 
             yield {
                 "name": row.get("name", ""),
-                "chrom": (
-                    chromosome.upper()
-                    if not chromosome.startswith("chr")
-                    else chromosome
-                ),
+                "chrom": chromosome.strip().upper().removeprefix("CHR"),
                 "start": int(start) + 1,
                 "end": int(end),
                 "color": color,
