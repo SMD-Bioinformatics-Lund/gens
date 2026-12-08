@@ -30,6 +30,7 @@ from gens.db.collections import (
 )
 from gens.load.annotations import fmt_bed_to_annotation, parse_bed_file, parse_tsv_file
 from gens.load.meta import parse_meta_file
+from gens.models.base import PydanticObjectId
 from gens.models.genomic import GenomeBuild
 from gens.models.sample import SampleInfo, SampleSex
 from gens.models.sample_annotation import SampleAnnotationRecord, SampleAnnotationTrack
@@ -104,23 +105,13 @@ def load_sample_annotation_data(
         case_id=case_id,
         name=name,
     )
-    if track_in_db is None:
-        track = SampleAnnotationTrack(
-            sample_id=sample_id,
-            case_id=case_id,
-            name=name,
-            description="",
-            genome_build=genome_build,
+    if track_in_db is not None and not force:
+        click.confirm(
+            "A sample annotation track with this name already exists for "
+            f"{sample_id}/{case_id} ({genome_build}). Overwrite it?",
+            abort=True,
         )
-        track_id = create_sample_annotation_track(track, db)
-    else:
-        if not force:
-            click.confirm(
-                "A sample annotation track with this name already exists for "
-                f"{sample_id}/{case_id} ({genome_build}). Overwrite it?",
-                abort=True,
-            )
-        track_id = track_in_db.track_id
+    track_id = track_in_db.track_id if track_in_db is not None else PydanticObjectId()
 
     if is_tsv:
         records = parse_tsv_file(file)
@@ -145,7 +136,16 @@ def load_sample_annotation_data(
     if not annotations:
         raise click.ClickException("The sample annotation file contains no intervals")
 
-    if track_in_db is not None:
+    if track_in_db is None:
+        track = SampleAnnotationTrack(
+            sample_id=sample_id,
+            case_id=case_id,
+            name=name,
+            description="",
+            genome_build=genome_build,
+        )
+        create_sample_annotation_track(track, db, track_id=track_id)
+    else:
         delete_sample_annotations_for_track(track_id, db)
 
     create_sample_annotations_for_track(annotations, db)

@@ -30,4 +30,5 @@
 ## Commit & Pull Request Guidelines
 - Commits use short, present-tense summaries (recent history favors concise descriptions over Conventional Commits).
 - PRs should include: problem/solution highlights, linked issues, commands run (tests/linters), and screenshots or GIFs for UI-visible changes.
+- Use `[#PR](https://github.com/SMD-Bioinformatics-Lund/gens/pull/PR)` as the changelog placeholder. Replace `PR` in both the label and URL when the PR number is known.
 - Keep diffs scoped; note any migrations, data downloads (`volumes/gens/data`), or config touches in the PR description.
