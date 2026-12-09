@@ -126,8 +126,8 @@ def _gtf_transcript(transcript_id, version="1", canonical_tag=False):
 def _core_tables(tmp_path, build, canonical_transcripts):
     gene = tmp_path / "gene.txt.gz"
     transcript = tmp_path / "transcript.txt"
-    with gzip.open(gene, "wt", encoding="latin-1") as genes, transcript.open(
-        "w"
+    with gzip.open(gene, "wt", encoding="utf-8") as genes, transcript.open(
+        "w", encoding="utf-8"
     ) as transcripts:
         for i, (gene_id, transcript_id, version) in enumerate(
             canonical_transcripts, start=1

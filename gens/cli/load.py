@@ -45,12 +45,12 @@ logging.basicConfig(
 LOG = logging.getLogger(__name__)
 
 
-def open_text_or_gzip(file_path: str, encoding: str = "utf-8") -> TextIO:
+def open_text_or_gzip(file_path: str) -> TextIO:
     """Click callback to allow reading both text and gzipped files"""
     if file_path.endswith(".gz"):
-        return gzip.open(file_path, "rt", encoding=encoding)
+        return gzip.open(file_path, "rt", encoding="utf-8")
 
-    return open(file_path, "r", encoding=encoding)
+    return open(file_path, "r", encoding="utf-8")
 
 
 @click.group()
@@ -422,8 +422,8 @@ def transcripts(
     mane_info: dict[str, dict[str, str]] = {}
     try:
         if gene_table and transcript_table:
-            with open_text_or_gzip(gene_table, "latin-1") as genes, open_text_or_gzip(
-                transcript_table, "latin-1"
+            with open_text_or_gzip(gene_table) as genes, open_text_or_gzip(
+                transcript_table
             ) as core_transcripts:
                 canonical = parse_ensembl_canonical(genes, core_transcripts)
         if mane:
