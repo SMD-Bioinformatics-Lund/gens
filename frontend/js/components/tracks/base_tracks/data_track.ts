@@ -37,7 +37,27 @@ export abstract class DataTrack extends CanvasTrack {
   private colorBands: RenderBand[] = [];
   private labelBox: HoverBox | null;
   private pendingRequest: symbol | null = null;
-  private fetchData?: ReturnType<typeof debounce>;
+
+  // Reuse the timer across renders to combine rapid reload requests.
+  private readonly fetchData = debounce(
+    async (request: symbol) => {
+      try {
+        this.renderLoading();
+        const data = await this.getRenderData();
+        if (request !== this.pendingRequest) {
+          return;
+        }
+        this.renderData = data;
+      } finally {
+        if (request === this.pendingRequest) {
+          this.pendingRequest = null;
+        }
+      }
+      this.draw(this.renderData);
+    },
+    DEBOUNCE_DELAY,
+    { leading: false, trailing: true },
+  );
 
   protected getRenderData: (() => Promise<BandTrackData | DotTrackData>) | null;
   protected getXRange: () => Rng;
@@ -208,32 +228,11 @@ export abstract class DataTrack extends CanvasTrack {
     if (isHidden) {
       if (renderSettings.reloadData) {
         this.pendingRequest = null;
-        this.fetchData?.cancel();
+        this.fetchData.cancel();
         this.renderData = null;
       }
       return;
     }
-
-    // Reuse the timer across renders to combine rapid reload requests.
-    this.fetchData ??= debounce(
-      async (request: symbol) => {
-        try {
-          this.renderLoading();
-          const data = await this.getRenderData();
-          if (request !== this.pendingRequest) {
-            return;
-          }
-          this.renderData = data;
-        } finally {
-          if (request === this.pendingRequest) {
-            this.pendingRequest = null;
-          }
-        }
-        this.draw(this.renderData);
-      },
-      DEBOUNCE_DELAY,
-      { leading: false, trailing: true },
-    );
 
     const shouldFetchData =
       (renderSettings.reloadData ||
