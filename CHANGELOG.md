@@ -5,7 +5,7 @@ This project adheres to [Semantic Versioning](http://semver.org/)
 
 About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
-## 4.6.3
+## 4.7.0
 
 ### Added
 
@@ -15,10 +15,10 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
-- Normalize chromosome names in global and sample annotation TSVs (for example, `chr1` becomes `1`), use grey for blank or `.` colors, and skip empty comments. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
-
 ### Fixed
 
+- Keep delayed responses from an earlier view from overwriting the current track data. [#768](https://github.com/SMD-Bioinformatics-Lund/gens/pull/768)
+- Normalize chromosome names in global and sample annotation TSVs (for example, `chr1` becomes `1`), use grey for blank or `.` colors, and skip empty comments. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
 - Reject repeated sample IDs in case YAML before loading any samples. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - List existing samples skipped during a case update and exit with status `0` if the update succeeds. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - Clear previous sample annotation tracks when overwriting a sample and load any replacement tracks listed in the case YAML. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
