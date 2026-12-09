@@ -194,14 +194,6 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
             )
             for path in sample_config.meta_files
         ]
-        sample_annotations = sample_config.sample_annotations
-        if force:
-            sample_annotations = list(
-                {
-                    annotation.name: annotation for annotation in sample_annotations
-                }.values()
-            )
-
         # Parse all tracks before inserting the sample or clearing its old tracks.
         parsed_tracks = [
             parse_sample_annotation_track(
@@ -216,7 +208,7 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
                 name=annotation.name,
                 is_tsv=annotation.format == "tsv",
             )
-            for annotation in sample_annotations
+            for annotation in sample_config.sample_annotations
         ]
 
         was_loaded = load_sample_data(

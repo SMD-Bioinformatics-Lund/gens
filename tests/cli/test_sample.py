@@ -625,6 +625,38 @@ def test_case_load_rejects_repeated_yaml_sample_ids_before_loading(
     assert db[SAMPLES_COLLECTION].count_documents({}) == 0
 
 
+@pytest.mark.parametrize("options", [[], ["--update", "--force"]])
+def test_case_load_rejects_repeated_annotation_names_before_loading(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path, options: list[str]
+) -> None:
+    """Reject duplicate track names in the manifest before saving any samples."""
+    write_sample_track(tmp_path / "track.gz")
+    (tmp_path / "review.bed").write_text(
+        "1\t10\t20\tregion\t0\t+\t.\t.\trgb(0,0,255)\n"
+    )
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - {sample_id: first, baf: track.gz, coverage: track.gz}\n"
+        "  - sample_id: second\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    sample_annotations:\n"
+        "      - {name: review, file: missing.bed}\n"
+        "      - {name: review, file: review.bed}\n"
+    )
+
+    result = CliRunner().invoke(cli_load.case, [*options, str(manifest)])
+
+    assert result.exit_code == 2
+    assert (
+        "Case YAML repeats annotation track names 'review' for sample 'second'"
+        in result.output
+    )
+    assert db[SAMPLES_COLLECTION].count_documents({}) == 0
+    assert db[SAMPLE_ANNOTATION_TRACKS_COLLECTION].count_documents({}) == 0
+
+
 @pytest.mark.parametrize("options", [[], ["--force"]])
 def test_case_load_requires_update_for_existing_case(
     cli_load: ModuleType, db: mongomock.Database, tmp_path: Path, options: list[str]
@@ -841,6 +873,37 @@ def test_case_load_force_replaces_metadata_and_annotations(
     assert annotations[0]["track_id"] == tracks[0]["_id"]
     assert annotations[0]["name"] == "replacement"
     assert annotations[0]["start"] == 31
+
+
+def test_case_load_force_preserves_unrelated_tracks_for_new_sample(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    """Keep legacy preloaded tracks when a forced load inserts a new sample."""
+    write_sample_track(tmp_path / "track.gz")
+    (tmp_path / "review.bed").write_text(
+        "1\t10\t20\tregion\t0\t+\t.\t.\trgb(0,0,255)\n"
+    )
+    tracks = db[SAMPLE_ANNOTATION_TRACKS_COLLECTION]
+    legacy = SampleAnnotationTrack(
+        sample_id="first", case_id="demo", name="legacy", genome_build=GenomeBuild(38)
+    )
+    legacy_id = tracks.insert_one(legacy.model_dump()).inserted_id
+    annotations = db[SAMPLE_ANNOTATIONS_COLLECTION]
+    annotations.insert_one({"track_id": legacy_id, "sample_id": "first"})
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - sample_id: first\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    sample_annotations: [{name: review, file: review.bed}]\n"
+    )
+
+    result = CliRunner().invoke(cli_load.case, ["--update", "--force", str(manifest)])
+
+    assert result.exit_code == 0
+    assert set(tracks.distinct("name")) == {"legacy", "review"}
+    assert annotations.count_documents({"track_id": legacy_id}) == 1
 
 
 def test_case_load_force_validates_annotations_before_overwriting_sample(

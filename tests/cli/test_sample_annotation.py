@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from gens.db.collections import (
     SAMPLE_ANNOTATION_TRACKS_COLLECTION,
     SAMPLE_ANNOTATIONS_COLLECTION,
+    SAMPLES_COLLECTION,
 )
 from gens.models.genomic import GenomeBuild
 from gens.models.sample_annotation import SampleAnnotationTrack
@@ -24,6 +25,54 @@ def _write_bed(path: Path, start: int, end: int) -> None:
     path.write_text(bed_line)
 
 
+@pytest.fixture
+def existing_sample(db: mongomock.Database) -> None:
+    """Provide the sample used by standalone annotation upload tests."""
+    db[SAMPLES_COLLECTION].insert_one(
+        {"sample_id": "sample1", "case_id": "caseA", "genome_build": 38}
+    )
+
+
+@pytest.mark.parametrize("existing", [None, ("caseB", 38), ("caseA", 37)])
+def test_load_sample_annotation_requires_matching_sample(
+    cli_load: ModuleType,
+    tmp_path: Path,
+    db: mongomock.Database,
+    existing: tuple[str, int] | None,
+) -> None:
+    """Require the sample in the requested case and build, including with force."""
+    if existing is not None:
+        case_id, genome_build = existing
+        db[SAMPLES_COLLECTION].insert_one(
+            {"sample_id": "sample1", "case_id": case_id, "genome_build": genome_build}
+        )
+    bed_file = tmp_path / "track.bed"
+    _write_bed(bed_file, 0, 10)
+
+    result = CliRunner().invoke(
+        cli_load.sample_annotation,
+        [
+            "--sample-id",
+            "sample1",
+            "--case-id",
+            "caseA",
+            "--genome-build",
+            "38",
+            "--file",
+            str(bed_file),
+            "--name",
+            "trackA",
+            "--force",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert 'Sample "sample1" does not exist in case "caseA" (build 38)' in result.output
+    assert db[SAMPLE_ANNOTATION_TRACKS_COLLECTION].count_documents({}) == 0
+    assert db[SAMPLE_ANNOTATIONS_COLLECTION].count_documents({}) == 0
+
+
+@pytest.mark.usefixtures("existing_sample")
 def test_load_sample_annotation_creates_documents(
     cli_load: ModuleType,
     tmp_path: Path,
@@ -57,6 +106,7 @@ def test_load_sample_annotation_creates_documents(
     assert rec["end"] == 10
 
 
+@pytest.mark.usefixtures("existing_sample")
 def test_load_sample_annotation_tsv_preserves_interval_comments(
     cli_load: ModuleType,
     tmp_path: Path,
@@ -105,6 +155,7 @@ def test_load_sample_annotation_tsv_preserves_interval_comments(
     assert other["comments"] == []
 
 
+@pytest.mark.usefixtures("existing_sample")
 @pytest.mark.parametrize(
     ("rows", "error"),
     [
@@ -139,6 +190,7 @@ def test_load_sample_annotation_rejects_bad_tsv_before_creating_track(
     assert db.get_collection(SAMPLE_ANNOTATIONS_COLLECTION).count_documents({}) == 0
 
 
+@pytest.mark.usefixtures("existing_sample")
 def test_load_sample_annotation_updates_existing(
     cli_load: ModuleType,
     tmp_path: Path,

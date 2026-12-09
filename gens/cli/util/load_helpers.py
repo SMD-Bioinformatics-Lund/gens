@@ -82,10 +82,8 @@ def load_sample_data(
 
     if force:
         overwritten = update_sample(db, sample_obj)
-        # Clear old tracks on an overwrite, even with no replacements. The
-        # standalone annotation loader can also add tracks before a sample exists,
-        # so clear those when this load supplies a full replacement set.
-        if overwritten or annotation_tracks:
+        # An overwrite replaces the full track set, even with no replacements.
+        if overwritten:
             delete_sample_annotation_tracks_for_sample(
                 genome_build=sample_obj.genome_build,
                 db=db,
@@ -180,10 +178,25 @@ def save_sample_annotation_track(
 ) -> None:
     """Save parsed intervals to a new or existing sample annotation track.
 
+    Require the sample to exist for the given case and genome build.
     When the track name matches within the sample, case, and genome build, keep
     the existing track ID and replace its intervals. Prompt before replacing
     intervals unless force is set.
     """
+    samples = db.get_collection(SAMPLES_COLLECTION)
+    if not samples.count_documents(
+        {
+            "sample_id": track.sample_id,
+            "case_id": track.case_id,
+            "genome_build": track.genome_build,
+        },
+        limit=1,
+    ):
+        raise click.ClickException(
+            f'Sample "{track.sample_id}" does not exist in case "{track.case_id}" '
+            f"(build {track.genome_build}). Load the sample before adding annotations."
+        )
+
     existing = get_sample_annotation_track(
         genome_build=track.genome_build,
         db=db,

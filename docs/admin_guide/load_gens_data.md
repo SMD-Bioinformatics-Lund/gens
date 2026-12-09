@@ -91,7 +91,7 @@ Notes:
 
 Alternatively, you can load a full case from a Gens YAML file.
 
-Gens rejects repeated sample IDs in the YAML before loading any samples.
+Gens rejects repeated sample IDs and repeated annotation track names within a sample before loading any samples.
 
 | Command | What it does |
 | --- | --- |
@@ -194,7 +194,7 @@ gens load sample \
 
 ### Loading extra sample tracks
 
-Additional tracks linked to a sample can be loaded separately. Gens reads them as BED by default.
+Load the sample before adding its annotation tracks. Gens reads the annotation files as BED by default.
 
 ```bash
 gens load sample-annotation \
