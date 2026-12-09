@@ -90,11 +90,17 @@ def test_load_annotations_from_bed(
     assert rec["color"] == [0, 0, 0]
 
 
+@pytest.mark.parametrize(
+    ("color", "expected_color"),
+    [("rgb(0,0,0)", [0, 0, 0]), (".", [128, 128, 128]), ("", [128, 128, 128])],
+)
 def test_load_annotations_from_tsv(
     cli_load: ModuleType,
     tmp_path: Path,
     db: mongomock.Database,
     annot_entry: AnnotEntry,
+    color: str,
+    expected_color: list[int],
 ):
     header = "\t".join(["Chromosome", "Start", "Stop", "Name", "Color"])
     content = "\t".join(
@@ -103,7 +109,7 @@ def test_load_annotations_from_tsv(
             str(annot_entry.start_pos),
             str(annot_entry.end_pos),
             annot_entry.label,
-            annot_entry.color,
+            color,
         ]
     )
 
@@ -138,7 +144,7 @@ def test_load_annotations_from_tsv(
     assert rec["start"] == annot_entry.start_pos + 1
     assert rec["end"] == annot_entry.end_pos
     assert rec["name"] == annot_entry.label
-    assert rec["color"] == [0, 0, 0]
+    assert rec["color"] == expected_color
 
 
 def test_load_annotations_from_tsv_with_comments(
