@@ -11,7 +11,6 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
-- Bump the application version to 4.6.3. [#771](https://github.com/SMD-Bioinformatics-Lund/gens/pull/771)
 - Use build-specific transcript references and display Ensembl canonical transcripts on GRCh37 and MANE and Ensembl canonical transcripts on GRCh38. Use `gens load transcripts --replace` to refresh an existing build. [#756](https://github.com/SMD-Bioinformatics-Lund/gens/pull/756)
 
 ### Fixed
