@@ -11,11 +11,11 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
-- Bump the application version to 4.6.3. [PR link TBD]
+- Bump the application version to 4.6.3. [#771](https://github.com/SMD-Bioinformatics-Lund/gens/pull/771)
 
 ### Fixed
 
-- Match reference transcripts by identity and keep distinct transcripts separate when displaying gene tracks. [PR link TBD]
+- Match reference transcripts by identity and keep distinct transcripts separate when displaying gene tracks. [#769](https://github.com/SMD-Bioinformatics-Lund/gens/pull/769)
 
 ## 4.6.2
 
