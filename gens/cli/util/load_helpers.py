@@ -55,6 +55,7 @@ def load_sample_data(
         tuple[SampleAnnotationTrack, list[SampleAnnotationRecord]]
     ] = (),
 ) -> bool:
+    """Save a sample and its parsed tracks, returning False for a duplicate insert."""
     collections = [SAMPLES_COLLECTION]
     if annotation_tracks:
         collections.extend(
@@ -81,6 +82,9 @@ def load_sample_data(
 
     if force:
         overwritten = update_sample(db, sample_obj)
+        # Clear old tracks on an overwrite, even with no replacements. The
+        # standalone annotation loader can also add tracks before a sample exists,
+        # so clear those when this load supplies a full replacement set.
         if overwritten or annotation_tracks:
             delete_sample_annotation_tracks_for_sample(
                 genome_build=sample_obj.genome_build,
