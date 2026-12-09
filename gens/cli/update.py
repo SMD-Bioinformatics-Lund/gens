@@ -76,7 +76,7 @@ def update() -> None:
 @click.option(
     "--force",
     is_flag=True,
-    help="Overwrite existing meta without asking for confirmation",
+    help="Replace existing metadata with the same filename",
 )
 def sample(
     sample_id: str,
@@ -116,12 +116,11 @@ def sample(
 
         existing_file_names = [meta.file_name for meta in sample_obj.meta]
 
-        if meta_results.file_name in existing_file_names:
-            click.echo(f"Meta data {meta_results.file_name} already exists on sample")
-            if not force:
-                if not click.confirm("Proceed with update?", default=False):
-                    click.echo("Aborted")
-                    return
+        if meta_results.file_name in existing_file_names and not force:
+            raise click.ClickException(
+                f'Metadata file "{meta_results.file_name}" already exists on this sample. '
+                "Use --force to replace it."
+            )
 
         # Overwrite existing meta with the same name
         sample_obj.meta = [

@@ -36,7 +36,28 @@ export abstract class DataTrack extends CanvasTrack {
 
   private colorBands: RenderBand[] = [];
   private labelBox: HoverBox | null;
-  private renderSeq = 0;
+  private pendingRequest: symbol | null = null;
+
+  // Reuse the timer across renders to combine rapid reload requests.
+  private readonly fetchData = debounce(
+    async (request: symbol) => {
+      try {
+        this.renderLoading();
+        const data = await this.getRenderData();
+        if (request !== this.pendingRequest) {
+          return;
+        }
+        this.renderData = data;
+      } finally {
+        if (request === this.pendingRequest) {
+          this.pendingRequest = null;
+        }
+      }
+      this.draw(this.renderData);
+    },
+    DEBOUNCE_DELAY,
+    { leading: false, trailing: true },
+  );
 
   protected getRenderData: (() => Promise<BandTrackData | DotTrackData>) | null;
   protected getXRange: () => Rng;
@@ -205,38 +226,30 @@ export abstract class DataTrack extends CanvasTrack {
   async render(renderSettings: RenderSettings) {
     const isHidden = this.updateHidden();
     if (isHidden) {
+      if (renderSettings.reloadData) {
+        this.pendingRequest = null;
+        this.fetchData.cancel();
+        this.renderData = null;
+      }
       return;
     }
 
-    // The intent with the debounce keeping track of the rendering number (_renderSeq)
-    // is to prevent repeated API requests when rapidly zooming/panning
-    // Only the last request is of interest
-    const fetchData = debounce(
-      async () => {
-        this.renderSeq = this.renderSeq + 1;
-        const mySeq = this.renderSeq;
-        this.renderLoading();
-        this.renderData = await this.getRenderData();
-        if (mySeq !== this.renderSeq) {
-          return;
-        }
-        this.draw(this.renderData);
-      },
-      DEBOUNCE_DELAY,
-      { leading: false, trailing: true },
-    );
+    const shouldFetchData =
+      (renderSettings.reloadData ||
+        (this.renderData == null && this.pendingRequest == null)) &&
+      this.getRenderData != null;
 
-    // this.renderData is null here for components not requiring
-    // accessing any data through API (i.e. position track)
-    if (
-      (renderSettings.reloadData || this.renderData == null) &&
-      this.getRenderData != null
-    ) {
-      if (!renderSettings.positionOnly) {
+    if (shouldFetchData) {
+      // Symbol() will always create a unique value
+      // Used to verify that a request is still current when it arrives
+      const request = Symbol();
+      this.pendingRequest = request;
+      this.renderData = null;
+      if (!renderSettings.positionOnly || renderSettings.chromosomeChange) {
         this.renderLoading();
       }
-      fetchData();
-    } else {
+      this.fetchData(request);
+    } else if (this.pendingRequest == null) {
       this.draw(this.renderData);
     }
   }
