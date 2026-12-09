@@ -15,6 +15,7 @@ from gens.cli.util.load_helpers import (
     load_annotations_data,
     load_sample_annotation_data,
     load_sample_data,
+    parse_sample_annotation_track,
 )
 from gens.cli.util.util import ChoiceType, resolve_existing_path
 from gens.crud.annotations import (
@@ -108,7 +109,7 @@ def load() -> None:
 @click.option(
     "--force",
     is_flag=True,
-    help="Overwrite existing sample without prompting",
+    help="Overwrite the sample and its metadata, and clear its annotation tracks.",
 )
 def sample(
     sample_id: str,
@@ -147,16 +148,22 @@ def sample(
 @load.command("case")
 @click.argument("config_file", type=click.Path(exists=True, path_type=Path))
 @click.option("--update", is_flag=True, help="Allow loading into an existing case.")
-def case(config_file: Path, update: bool = False) -> None:
+@click.option(
+    "--force",
+    is_flag=True,
+    help="With --update, overwrite matching samples, metadata, and annotation tracks.",
+)
+def case(config_file: Path, force: bool = False, update: bool = False) -> None:
     """Load a full case from YAML including samples, sample metadata and sample annotations."""
     case_config = load_case_config(config_file)
-    if not update:
-        samples = cli_db.get_cli_db().get_collection(SAMPLES_COLLECTION)
-        if samples.count_documents({"case_id": case_config.case_id}, limit=1):
-            raise click.ClickException(
-                f'Case "{case_config.case_id}" already exists. '
-                "Use --update to load into this case, or choose a new case_id."
-            )
+    samples = cli_db.get_cli_db().get_collection(SAMPLES_COLLECTION)
+    if not update and samples.count_documents(
+        {"case_id": case_config.case_id}, limit=1
+    ):
+        raise click.ClickException(
+            f'Case "{case_config.case_id}" already exists. '
+            "Use --update to load into this case, or choose a new case_id."
+        )
 
     base_dir = config_file.parent
     skipped_samples: list[str] = []
@@ -164,6 +171,21 @@ def case(config_file: Path, update: bool = False) -> None:
     total_sample_annotations = 0
 
     for sample_config in case_config.samples:
+        if (
+            update
+            and not force
+            and samples.count_documents(
+                {
+                    "sample_id": sample_config.sample_id,
+                    "case_id": case_config.case_id,
+                    "genome_build": case_config.genome_build,
+                },
+                limit=1,
+            )
+        ):
+            skipped_samples.append(sample_config.sample_id)
+            continue
+
         sample_meta_file_paths = [
             resolve_existing_path(
                 path,
@@ -171,6 +193,22 @@ def case(config_file: Path, update: bool = False) -> None:
                 f'Meta file for sample "{sample_config.sample_id}"',
             )
             for path in sample_config.meta_files
+        ]
+        # Parse all tracks before inserting the sample or clearing its old tracks.
+        parsed_tracks = [
+            parse_sample_annotation_track(
+                sample_id=sample_config.sample_id,
+                case_id=case_config.case_id,
+                genome_build=case_config.genome_build,
+                file=resolve_existing_path(
+                    annotation.file,
+                    base_dir,
+                    f'Sample annotation file for "{annotation.name}"',
+                ),
+                name=annotation.name,
+                is_tsv=annotation.format == "tsv",
+            )
+            for annotation in sample_config.sample_annotations
         ]
 
         was_loaded = load_sample_data(
@@ -189,7 +227,8 @@ def case(config_file: Path, update: bool = False) -> None:
             meta_files=sample_meta_file_paths,
             sample_type=sample_config.sample_type,
             sex=sample_config.sex,
-            force=False,
+            force=force,
+            annotation_tracks=parsed_tracks,
         )
         if not was_loaded:
             skipped_samples.append(sample_config.sample_id)
@@ -204,25 +243,11 @@ def case(config_file: Path, update: bool = False) -> None:
             fg="cyan",
         )
 
-        for sample_annot in sample_config.sample_annotations:
-            resolved_sample_annot_file = resolve_existing_path(
-                sample_annot.file,
-                base_dir,
-                f'Sample annotation file for "{sample_config.sample_id}"',
-            )
-            load_sample_annotation_data(
-                sample_id=sample_config.sample_id,
-                case_id=case_config.case_id,
-                genome_build=case_config.genome_build,
-                file=resolved_sample_annot_file,
-                name=sample_annot.name,
-                force=False,
-                is_tsv=sample_annot.format == "tsv",
-            )
+        for track, _ in parsed_tracks:
             total_sample_annotations += 1
             click.secho(
                 (
-                    f'Loaded sample annotation "{sample_annot.name}" '
+                    f'Loaded sample annotation "{track.name}" '
                     f'for sample "{sample_config.sample_id}"'
                 ),
                 fg="cyan",

@@ -14,6 +14,7 @@
 
 ## Coding Style & Naming Conventions
 - Python: 4-space indent, type hints encouraged; format with `black`, import order via `isort`, and lint with `pylint`/`mypy` (config in `pyproject.toml`).
+- Add a concise docstring to each new Python function or method. Explain its purpose and any non-obvious inputs, return values, or side effects.
 - TypeScript/JS: follow ESLint + Prettier defaults; keep modules small and prefer functional utilities in `frontend/js/util/`. Use PascalCase for components, camelCase for functions/variables, and SCSS partials under `frontend/css/`.
 - Naming: tests as `test_*.py`; prefer descriptive file names that mirror feature areas (e.g., `frontend/js/components/SampleTable.ts`).
 
