@@ -89,6 +89,13 @@ Notes:
 
 Alternatively, you can load a full case from a Gens YAML file.
 
+Gens rejects repeated sample IDs in the YAML before loading any samples.
+
+| Command | What it does |
+| --- | --- |
+| `gens load case example_case.yaml` | Creates a new case. If the internal `case_id` already exists, the command exits with status `1` before loading any samples. |
+| `gens load case --update example_case.yaml` | Creates a case or adds samples to an existing one. It lists samples it skips because they are already loaded. The command exits with status `0` on success, even if it skips every sample. |
+
 Example (only `case_id`, `genome_build` and samples `sample_id`, `baf` and `coverage` are mandatory):
 
 ```
