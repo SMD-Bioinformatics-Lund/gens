@@ -5,6 +5,7 @@ from logging import Logger
 from pathlib import Path
 
 import click
+from pymongo.database import Database
 
 from gens.cli.util import db as cli_db
 from gens.cli.util.annotations import parse_raw_records, upsert_annotation_track
@@ -50,7 +51,6 @@ def load_sample_data(
     force: bool = False,
     display_case_id: str | None = None,
     *,
-    preserve_created_at: bool = False,
     annotation_tracks: Sequence[
         tuple[SampleAnnotationTrack, list[SampleAnnotationRecord]]
     ] = (),
@@ -80,9 +80,7 @@ def load_sample_data(
     )
 
     if force:
-        overwritten = update_sample(
-            db, sample_obj, preserve_created_at=preserve_created_at
-        )
+        overwritten = update_sample(db, sample_obj)
         if overwritten or annotation_tracks:
             delete_sample_annotation_tracks_for_sample(
                 genome_build=sample_obj.genome_build,
@@ -91,11 +89,50 @@ def load_sample_data(
                 case_id=case_id,
             )
         for track, annotations in annotation_tracks:
-            create_sample_annotation_track(track, db, track_id=annotations[0].track_id)
-            create_sample_annotations_for_track(annotations, db)
+            save_sample_annotation_track(db, track, annotations)
         return True
 
     return create_sample(db, sample_obj)
+
+
+def load_sample_annotation_data(
+    sample_id: str,
+    case_id: str,
+    genome_build: GenomeBuild,
+    file: Path,
+    name: str,
+    force: bool,
+    is_tsv: bool = False,
+) -> None:
+    db = cli_db.get_cli_db(
+        [SAMPLE_ANNOTATION_TRACKS_COLLECTION, SAMPLE_ANNOTATIONS_COLLECTION]
+    )
+
+    track_in_db = get_sample_annotation_track(
+        genome_build=genome_build,
+        db=db,
+        sample_id=sample_id,
+        case_id=case_id,
+        name=name,
+    )
+    if track_in_db is not None and not force:
+        click.confirm(
+            "A sample annotation track with this name already exists for "
+            f"{sample_id}/{case_id} ({genome_build}). Overwrite it?",
+            abort=True,
+        )
+    track, annotations = parse_sample_annotation_track(
+        sample_id,
+        case_id,
+        genome_build,
+        file,
+        name,
+        is_tsv,
+        track_id=track_in_db.track_id if track_in_db is not None else None,
+    )
+    save_sample_annotation_track(
+        db, track, annotations, overwrite=track_in_db is not None
+    )
 
 
 def parse_sample_annotation_track(
@@ -143,48 +180,18 @@ def parse_sample_annotation_track(
     return track, annotations
 
 
-def load_sample_annotation_data(
-    sample_id: str,
-    case_id: str,
-    genome_build: GenomeBuild,
-    file: Path,
-    name: str,
-    force: bool,
-    is_tsv: bool = False,
+def save_sample_annotation_track(
+    db: Database,
+    track: SampleAnnotationTrack,
+    annotations: list[SampleAnnotationRecord],
+    *,
+    overwrite: bool = False,
 ) -> None:
-    db = cli_db.get_cli_db(
-        [SAMPLE_ANNOTATION_TRACKS_COLLECTION, SAMPLE_ANNOTATIONS_COLLECTION]
-    )
-
-    track_in_db = get_sample_annotation_track(
-        genome_build=genome_build,
-        db=db,
-        sample_id=sample_id,
-        case_id=case_id,
-        name=name,
-    )
-    if track_in_db is not None and not force:
-        click.confirm(
-            "A sample annotation track with this name already exists for "
-            f"{sample_id}/{case_id} ({genome_build}). Overwrite it?",
-            abort=True,
-        )
-    track, annotations = parse_sample_annotation_track(
-        sample_id,
-        case_id,
-        genome_build,
-        file,
-        name,
-        is_tsv,
-        track_id=track_in_db.track_id if track_in_db is not None else None,
-    )
     track_id = annotations[0].track_id
-
-    if track_in_db is None:
-        create_sample_annotation_track(track, db, track_id=track_id)
-    else:
+    if overwrite:
         delete_sample_annotations_for_track(track_id, db)
-
+    else:
+        create_sample_annotation_track(track, db, track_id=track_id)
     create_sample_annotations_for_track(annotations, db)
 
 

@@ -178,14 +178,15 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
             for path in sample_config.meta_files
         ]
         sample_annotations = sample_config.sample_annotations
-        replacement_tracks = []
+        parsed_tracks = []
         if force:
             sample_annotations = list(
                 {
                     annotation.name: annotation for annotation in sample_annotations
                 }.values()
             )
-            replacement_tracks = [
+            # Validate the new tracks before the sample overwrite clears the old ones.
+            parsed_tracks = [
                 parse_sample_annotation_track(
                     sample_id=sample_config.sample_id,
                     case_id=case_config.case_id,
@@ -218,8 +219,7 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
             sample_type=sample_config.sample_type,
             sex=sample_config.sex,
             force=force,
-            preserve_created_at=True,
-            annotation_tracks=replacement_tracks,
+            annotation_tracks=parsed_tracks,
         )
         if not was_loaded:
             skipped_samples.append(sample_config.sample_id)

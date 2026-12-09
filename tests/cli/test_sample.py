@@ -1,5 +1,6 @@
 import gzip
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -738,6 +739,10 @@ def test_case_load_force_replaces_metadata_and_annotations(
     result = runner.invoke(cli_load.case, [str(manifest)])
     assert result.exit_code == 0
     samples = db[SAMPLES_COLLECTION]
+    samples.update_one(
+        {"sample_id": "first"},
+        {"$set": {"created_at": datetime(2020, 1, 1, tzinfo=timezone.utc)}},
+    )
     original_first = samples.find_one({"sample_id": "first"})
     original_second = samples.find_one({"sample_id": "second"})
     assert original_first is not None
@@ -746,7 +751,7 @@ def test_case_load_force_replaces_metadata_and_annotations(
     replaced_meta.write_text("type\tvalue\nA\t3\n")
     (tmp_path / "new.tsv").write_text("type\tvalue\nC\t4\n")
     manifest.write_text(
-        "case_id: demo\ngenome_build: 38\ndisplay_case_id: '$label'\nsamples:\n"
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
         "  - sample_id: first\n"
         "    baf: replacement.gz\n"
         "    coverage: replacement.gz\n"
@@ -770,8 +775,7 @@ def test_case_load_force_replaces_metadata_and_annotations(
     third = samples.find_one({"sample_id": "third"})
     assert first is not None and second is not None and third is not None
     assert first["_id"] == original_first["_id"]
-    assert first["created_at"] == original_first["created_at"]
-    assert first["display_case_id"] == "$label"
+    assert first["created_at"] > original_first["created_at"]
     assert first["sex"] == "F"
     assert first["baf_file"] == str(replacement_track)
     assert first["coverage_file"] == str(replacement_track)

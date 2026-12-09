@@ -63,7 +63,7 @@ Loaded samples are organized by case and genome build. For example, you can comp
 
 If you want a display label that differs from the internal case ID, add `--display-case-id`.
 
-Overwriting a sample with `gens load sample --force` clears its existing sample annotation tracks.
+If the sample already exists for that case and genome build, `gens load sample` exits with status `1`. Add `--force` to overwrite it. A forced overwrite replaces all metadata with the files you pass using `--meta` and clears all sample annotation tracks. If you omit `--meta`, the overwritten sample has no metadata.
 
 ### Updating an existing sample
 
@@ -83,21 +83,23 @@ gens update sample \
 Notes:
 
 * `--sample-id`, `--case-id`, and `--genome-build` identify the sample to update.
-* `--meta` adds a new metadata file or replaces the entry with the same file name on that sample. Other metadata files are preserved.
-* If the filename already exists, Gens rejects the entire update unless you pass `--force`.
+* `--meta` adds a new metadata file. Use `--force` to replace an entry with the same filename. Other metadata entries stay attached to the sample.
+* If the filename already exists and you omit `--force`, Gens exits with status `1` before saving any changes.
 * Repeat the command with a different `--meta` file to update multiple metadata files.
 
 ### Loading a full case
 
 Alternatively, you can load a full case from a Gens YAML file.
 
-List each sample ID only once. Gens rejects repeated IDs before loading any samples.
-If the internal `case_id` already exists, Gens requires `gens load case --update example_case.yaml` before loading any samples into that case.
-With `--update`, Gens loads new samples and lists any samples it skips because they are already loaded for that case and genome build. Skips are a successful outcome, including when every sample already exists.
+Gens rejects repeated sample IDs in the YAML before loading any samples.
 
-Use `gens load case --update --force example_case.yaml` to overwrite existing sample fields from the YAML. Omitted optional fields such as `sex` and `sample_type` take their YAML defaults.
-The files in `meta_files` replace all existing metadata for that sample. Omitting `meta_files` or setting it to an empty list clears all metadata for the overwritten sample.
-The tracks in `sample_annotations` replace all existing sample annotation tracks for that sample. Omitting `sample_annotations` or setting it to an empty list clears all sample annotation tracks for the overwritten sample.
+| Command | What it does |
+| --- | --- |
+| `gens load case example_case.yaml` | Creates a new case. If the internal `case_id` already exists, the command exits with status `1` before loading any samples. |
+| `gens load case --update example_case.yaml` | Creates a case or adds samples to an existing one. It lists samples it skips because they are already loaded. The command exits with status `0` on success, even if it skips every sample. |
+| `gens load case --update --force example_case.yaml` | Adds new samples and overwrites matching samples listed in the YAML. |
+
+A forced overwrite uses the fields from the YAML and clears omitted optional fields such as `sex` and `sample_type`. The `meta_files` and `sample_annotations` lists supply all the metadata and annotation tracks for the overwritten sample. Omit a list or set it to `[]` to clear that type of data.
 
 Example (only `case_id`, `genome_build` and samples `sample_id`, `baf` and `coverage` are mandatory):
 

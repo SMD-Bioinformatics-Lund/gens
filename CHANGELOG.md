@@ -10,7 +10,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 ### Added
 
 - Add `gens load case --update` to allow loading into an existing case. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
-- Add `gens load case --update --force` to overwrite matching samples and replace their metadata with the files listed in the YAML. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Add `gens load case --update --force` to overwrite matching samples and replace all their metadata with the files listed in the YAML. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - Load sample annotation tracks from TSV files with `--tsv` or `format: tsv` in case YAML. This means that sample annotations can be loaded with comments similarly to regular annotation tracks. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
 
 ### Changed
@@ -20,9 +20,9 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 ### Fixed
 
 - Reject repeated sample IDs in case YAML before loading any samples. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
-- Exit with a nonzero status when `gens load sample` encounters a duplicate. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
-- During case updates, load new samples and report skipped existing samples as a successful outcome. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
-- Require `gens update sample --force` to replace metadata with the same filename. A conflict without `--force` exits with a nonzero status before saving the update. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Exit with status `1` when `gens load sample` encounters a duplicate. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- List existing samples skipped during a case update and exit with status `0` if the update succeeds. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Exit with status `1` when `gens update sample` would replace a metadata file with the same filename unless `--force` is set. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - Clear previous sample annotation tracks when overwriting a sample and load any replacement tracks listed in the case YAML. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - Reject sample annotation files with no intervals before overwriting a track, and avoid leaving empty tracks when a first load fails validation. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
 - Include phased alternate genotypes in Scout variant tracks. Before phased genotypes were silently dropped. [#758](https://github.com/SMD-Bioinformatics-Lund/gens/pull/758)

@@ -22,9 +22,7 @@ LOG = logging.getLogger(__name__)
 INDEX_FIELDS: set[str] = {"baf_index", "coverage_index"}
 
 
-def update_sample(
-    db: Database[Any], sample_obj: SampleInfo, *, preserve_created_at: bool = False
-) -> bool:
+def update_sample(db: Database[Any], sample_obj: SampleInfo) -> bool:
     """Write the sample and return whether an existing record was matched."""
     samples_c = db.get_collection(SAMPLES_COLLECTION)
     validate_case_genome_build_consistency(
@@ -32,19 +30,15 @@ def update_sample(
         case_id=sample_obj.case_id,
         genome_build=sample_obj.genome_build,
     )
-    sample_key = {
-        "sample_id": sample_obj.sample_id,
-        "case_id": sample_obj.case_id,
-        "genome_build": sample_obj.genome_build,
-    }
-    excluded_fields = (
-        INDEX_FIELDS.union(sample_key) if preserve_created_at else INDEX_FIELDS
+    result = samples_c.update_one(
+        {
+            "sample_id": sample_obj.sample_id,
+            "case_id": sample_obj.case_id,
+            "genome_build": sample_obj.genome_build,
+        },
+        {"$set": sample_obj.model_dump(exclude=INDEX_FIELDS)},
+        upsert=True,
     )
-    sample_data = sample_obj.model_dump(exclude=excluded_fields)
-    update = {"$set": sample_data}
-    if preserve_created_at:
-        update["$setOnInsert"] = {"created_at": sample_data.pop("created_at")}
-    result = samples_c.update_one(sample_key, update, upsert=True)
     if result.modified_count == 1:
         LOG.info(
             'Sample with sample_id="%s", case_id="%s", genome_build="%s" was overwritten.',
