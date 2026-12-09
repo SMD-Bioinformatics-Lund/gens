@@ -11,8 +11,6 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
-- Bump the application version to 4.6.3. [#771](https://github.com/SMD-Bioinformatics-Lund/gens/pull/771)
-
 ### Fixed
 
 - Exit with a nonzero status on duplicate sample loads or cancelled metadata overwrites. Case loads still add new samples and report which duplicates were skipped. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
