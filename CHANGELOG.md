@@ -11,11 +11,11 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
-- Bump the application version to 4.6.3. [PR link TBD]
+- Bump the application version to 4.6.3. [#771](https://github.com/SMD-Bioinformatics-Lund/gens/pull/771)
 
 ### Fixed
 
-- Reject chromosome-size files that declare a conflicting assembly. Scout variant requests now require the `genome_build` query parameter and return HTTP 409 when the Scout case uses a different build. [PR link TBD]
+- Reject chromosome-size files that declare a conflicting assembly. Scout variant requests now require the `genome_build` query parameter and return HTTP 409 when the Scout case uses a different build. [#767](https://github.com/SMD-Bioinformatics-Lund/gens/pull/767)
 
 ## 4.6.2
 
