@@ -68,8 +68,21 @@ class CanonicalTranscript:
 def _read_ensembl_core_rows(
     table: Iterable[str], columns: tuple[str, ...], table_name: str
 ) -> Generator[dict[str, str], None, None]:
-    """Read named columns from a headerless Ensembl core table."""
-    # Older Ensembl releases include status immediately before description.
+    r"""Read named fields from a headerless, tab-separated Ensembl core table.
+
+    The supplied columns name the fields in dump order. Older Ensembl layouts
+    add a status column immediately before description. The row's field count
+    selects the layout, and all values are returned as strings.
+
+    The example uses a shortened column list to show both layouts.
+
+    >>> columns = ("gene_id", "description")
+    >>> rows = ["42\tExample gene", "42\tKNOWN\tExample gene"]
+    >>> for row in _read_ensembl_core_rows(rows, columns, "gene"):
+    ...     print(row)
+    {'gene_id': '42', 'description': 'Example gene'}
+    {'gene_id': '42', 'status': 'KNOWN', 'description': 'Example gene'}
+    """
     description_index = columns.index("description")
     columns_with_status = (
         *columns[:description_index],
@@ -99,6 +112,7 @@ def parse_ensembl_canonical(
     genes_by_canonical_id: dict[str, tuple[str, str]] = {}
     for gene_row in _read_ensembl_core_rows(gene_table, _ENSEMBL_GENE_COLUMNS, "gene"):
         canonical_id = gene_row["canonical_transcript_id"]
+        # A MySQL NULL (\N) or a zero ID means there is no canonical transcript.
         if canonical_id not in (r"\N", "0"):
             genes_by_canonical_id[canonical_id] = (
                 gene_row["gene_id"],
@@ -188,7 +202,7 @@ def build_transcripts(
                 raise ValueError(f"Expected an ID, found: {transcript_id}")
 
             if transc.feature == "transcript":
-                selected_mane: dict[str, str] = mane_info.get(transcript_id, {})
+                selection_info: dict[str, str] = mane_info.get(transcript_id, {})
 
                 is_canonical = genome_build == GenomeBuild.HG38 and transc.is_canonical
                 if not is_canonical:
@@ -198,8 +212,8 @@ def build_transcripts(
                         transcript_version=transc.attribs.get("transcript_version", ""),
                     )
                     is_canonical = transcript_key in canonical_transcripts
-                if not selected_mane and is_canonical:
-                    selected_mane = {"mane_status": ENSEMBL_CANONICAL}
+                if not selection_info and is_canonical:
+                    selection_info = {"selection_status": ENSEMBL_CANONICAL}
 
                 if transc.attribs.get("gene_name") is None:
                     skipped_no_gene_name += 1
@@ -207,7 +221,7 @@ def build_transcripts(
 
                 try:
                     transcript_entry = make_transcript_entry(
-                        transcript_id, selected_mane, transc, genome_build
+                        transcript_id, selection_info, transc, genome_build
                     )
                 except ValidationError as e:
                     LOG.warning(
@@ -255,10 +269,7 @@ def build_transcripts(
 
 def make_transcript_entry(
     transcript_id: str,
-    selected_mane: dict[
-        str,
-        str,
-    ],
+    selection_info: dict[str, str],
     transc: GTFEntry,
     genome_build: GenomeBuild,
 ) -> TranscriptRecord:
@@ -273,9 +284,9 @@ def make_transcript_entry(
             "strand": transc.strand,
             "transcript_id": transcript_id,
             "transcript_biotype": transc.attribs["transcript_biotype"],
-            "mane": selected_mane.get("mane_status"),
-            "hgnc_id": selected_mane.get("hgnc_id"),
-            "refseq_id": selected_mane.get("refseq_id"),
+            "mane": selection_info.get("selection_status"),
+            "hgnc_id": selection_info.get("hgnc_id"),
+            "refseq_id": selection_info.get("refseq_id"),
             "features": [],
         }
     )
@@ -294,7 +305,7 @@ def parse_mane_transc(mane_file: Iterable[str]) -> dict[str, dict[str, str]]:
         mane_info[ensemble_nuc] = {
             "hgnc_id": row["HGNC_ID"].replace("HGNC:", ""),
             "refseq_id": row["RefSeq_nuc"],
-            "mane_status": row["MANE_status"],
+            "selection_status": row["MANE_status"],
         }
     LOG.info("%s MANE entries loaded", len(mane_info))
     return mane_info

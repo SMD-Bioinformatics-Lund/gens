@@ -51,7 +51,7 @@ You can also supply both Ensembl core tables from the same **GRCh38 release as t
 
 The loader appends transcripts by default. To correct an existing hg19 installation or refresh either build, supply its complete reference files and add `--replace`. Gens replaces that build's transcripts and refreshes the transcript cache timestamp after the import succeeds.
 
-Gens runs one transcript import at a time. With `--replace`, viewers keep seeing the previous reference until the new one is ready. If a terminated loader leaves the temporary MongoDB collection `transcripts_loading` behind, confirm that all transcript imports have stopped, drop `transcripts_loading`, and reload that build's complete reference with `--replace`.
+Gens runs one transcript import at a time. With `--replace`, Gens deletes the selected build's transcripts before reloading them. If a reload fails, rerun it with `--replace` and that build's complete reference files. If a terminated loader leaves the MongoDB lock collection `transcripts_loading` behind, confirm that all transcript imports have stopped before dropping it.
 
 ## Loading samples into Gens
 

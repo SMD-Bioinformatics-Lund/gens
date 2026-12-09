@@ -288,35 +288,34 @@ def test_grch38_rejects_an_invalid_mane_header(cli_load, tmp_path, db):
 
 
 @pytest.mark.parametrize("replace", [False, True])
-def test_failed_insert_preserves_records_and_cache(db, monkeypatch, replace):
+def test_failed_insert_removes_new_records(db, monkeypatch, replace):
     from gens.crud.transcripts import create_transcripts
 
     tr = _build_transcript()
     create_transcripts([tr], db)
     original = db.transcripts.find_one()
     update = db.updates.find_one()
+    expected_records = [] if replace else [original]
 
-    destination = db.transcripts_loading if replace else db.transcripts
-    insert_many = destination.insert_many
+    insert_many = db.transcripts.insert_many
 
     def fail_insert(documents):
+        assert list(db.transcripts.find()) == expected_records
         insert_many(documents[:1])
-        if replace:
-            assert list(db.transcripts.find()) == [original]
         raise RuntimeError("interrupted import")
 
-    monkeypatch.setattr(destination, "insert_many", fail_insert)
+    monkeypatch.setattr(db.transcripts, "insert_many", fail_insert)
     with pytest.raises(RuntimeError, match="interrupted import"):
         create_transcripts(
             [tr, tr], db, replace_build=GenomeBuild.HG38 if replace else None
         )
-    assert list(db.transcripts.find()) == [original]
+    assert list(db.transcripts.find()) == expected_records
     assert db.updates.find_one() == update
     assert "transcripts_loading" not in db.list_collection_names()
 
 
 @pytest.mark.parametrize("replace_build", [None, GenomeBuild.HG38])
-def test_concurrent_import_preserves_active_staging_collection(db, replace_build):
+def test_concurrent_import_preserves_active_lock(db, replace_build):
     from gens.crud.transcripts import create_transcripts
 
     active_import = {"_id": "transcript-import"}

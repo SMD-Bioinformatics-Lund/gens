@@ -1,7 +1,7 @@
 """Transcript related CRUD functions."""
 
 import logging
-from itertools import chain, islice
+from itertools import islice
 from typing import Any, Iterable, Iterator
 
 from bson import ObjectId
@@ -141,7 +141,7 @@ def create_transcripts(
     *,
     replace_build: GenomeBuild | None = None,
 ) -> None:
-    """Append transcripts, or atomically replace the selected build."""
+    """Append transcripts, or delete and reload the selected build."""
     incoming = {ObjectId(): record for record in transcripts}
     if not incoming:
         raise ValueError("The GTF contains no loadable transcripts")
@@ -151,38 +151,30 @@ def create_transcripts(
         raise ValueError("Transcript assembly differs from the build being replaced")
 
     live = db.get_collection(TRANSCRIPTS_COLLECTION)
-    stage = db.get_collection(f"{live.name}_loading")
-    # A replacement swaps the shared collection, so it must exclude concurrent appends.
+    lock = db.get_collection(f"{live.name}_loading")
+    # Keep concurrent imports from interleaving with a reload.
     lock_id = "transcript-import"
     try:
-        stage.insert_one({"_id": lock_id})
+        lock.insert_one({"_id": lock_id})
     except DuplicateKeyError as exc:
         raise ValueError(
-            f"A transcript import already owns the {stage.name} collection"
+            f"A transcript import already owns the {lock.name} collection"
         ) from exc
 
     try:
-        destination = live if replace_build is None else stage
+        if replace_build is not None:
+            live.delete_many({"genome_build": replace_build})
         documents: Iterator[dict[str, Any]] = (
             {"_id": oid, **record.model_dump()} for oid, record in incoming.items()
         )
-        if replace_build is not None:
-            documents = chain(
-                documents, live.find({"genome_build": {"$ne": replace_build}})
-            )
         while batch := list(islice(documents, 1000)):
-            destination.insert_many(batch)
-        if replace_build is not None:
-            stage.aggregate(
-                [{"$match": {"_id": {"$ne": lock_id}}}, {"$out": live.name}]
-            )
+            live.insert_many(batch)
         register_data_update(db, TRANSCRIPTS_COLLECTION)
     except (Exception, KeyboardInterrupt):
-        if replace_build is None:
-            # A failed append can have written part of the batch.
-            ids = iter(incoming)
-            while id_batch := list(islice(ids, 1000)):
-                live.delete_many({"_id": {"$in": id_batch}})
+        # A failed insert can have written part of the batch.
+        ids = iter(incoming)
+        while id_batch := list(islice(ids, 1000)):
+            live.delete_many({"_id": {"$in": id_batch}})
         raise
     finally:
-        stage.drop()
+        lock.drop()
