@@ -2,9 +2,8 @@
 
 import logging
 from itertools import islice
-from typing import Any, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
-from bson import ObjectId
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
@@ -138,16 +137,19 @@ def get_simplified_transcripts_by_gene_symbol(
 def create_transcripts(
     transcripts: Iterable[TranscriptRecord],
     db: Database[Any],
+    genome_build: GenomeBuild,
     *,
-    replace_build: GenomeBuild | None = None,
+    confirm_replace: Callable[[], bool] | None = None,
 ) -> None:
-    """Append transcripts, or delete and reload the selected build."""
-    incoming = {ObjectId(): record for record in transcripts}
+    """Reload the selected build's transcript reference.
+
+    The confirmation callback runs under the import lock before deleting
+    existing transcripts. A missing callback means replacement is preapproved.
+    """
+    incoming = list(transcripts)
     if not incoming:
         raise ValueError("The GTF contains no loadable transcripts")
-    if replace_build is not None and any(
-        record.genome_build != replace_build for record in incoming.values()
-    ):
+    if any(record.genome_build != genome_build for record in incoming):
         raise ValueError("Transcript assembly differs from the build being replaced")
 
     live = db.get_collection(TRANSCRIPTS_COLLECTION)
@@ -162,19 +164,25 @@ def create_transcripts(
         ) from exc
 
     try:
-        if replace_build is not None:
-            live.delete_many({"genome_build": replace_build})
-        documents: Iterator[dict[str, Any]] = (
-            {"_id": oid, **record.model_dump()} for oid, record in incoming.items()
-        )
-        while batch := list(islice(documents, 1000)):
-            live.insert_many(batch)
-        register_data_update(db, TRANSCRIPTS_COLLECTION)
-    except (Exception, KeyboardInterrupt):
-        # A failed insert can have written part of the batch.
-        ids = iter(incoming)
-        while id_batch := list(islice(ids, 1000)):
-            live.delete_many({"_id": {"$in": id_batch}})
-        raise
+        build_filter = {"genome_build": genome_build}
+        if (
+            confirm_replace is not None
+            and live.find_one(build_filter, {"_id": 1}) is not None
+            and not confirm_replace()
+        ):
+            raise ValueError(f"GRCh{genome_build.value} transcript replacement cancelled")
+
+        live.delete_many(build_filter)
+        try:
+            documents: Iterator[dict[str, Any]] = (
+                record.model_dump() for record in incoming
+            )
+            while batch := list(islice(documents, 1000)):
+                live.insert_many(batch)
+            register_data_update(db, TRANSCRIPTS_COLLECTION)
+        except (Exception, KeyboardInterrupt):
+            # Clear any partial reload while this import still holds the lock.
+            live.delete_many(build_filter)
+            raise
     finally:
         lock.drop()

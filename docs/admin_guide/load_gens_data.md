@@ -36,22 +36,22 @@ gens load transcripts -b 37 --file Homo_sapiens.GRCh37.87.gtf.gz \
 
 ### GRCh38 (hg38)
 
-The GRCh38 MANE summary is required. It supplies the MANE status, HGNC ID and RefSeq ID for matching transcripts. Gens recognizes the GTF's `Ensembl_canonical` tag on other transcripts.
+Use the Ensembl release 116 GTF and the MANE 1.5 summary. The MANE summary supplies the MANE status, HGNC ID and RefSeq ID for matching transcripts. Gens recognizes the GTF's `Ensembl_canonical` tag on other transcripts.
 
 ```bash
-curl -fLO https://ftp.ensembl.org/pub/release-113/gtf/homo_sapiens/Homo_sapiens.GRCh38.113.gtf.gz
-curl -fLO https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.4/MANE.GRCh38.v1.4.summary.txt.gz
-gens load transcripts -b 38 --file Homo_sapiens.GRCh38.113.gtf.gz \
-    --mane MANE.GRCh38.v1.4.summary.txt.gz
+curl -fLO https://ftp.ensembl.org/pub/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh38.116.gtf.gz
+curl -fLO https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.5/MANE.GRCh38.v1.5.summary.txt.gz
+gens load transcripts -b 38 --file Homo_sapiens.GRCh38.116.gtf.gz \
+    --mane MANE.GRCh38.v1.5.summary.txt.gz
 ```
 
-You can also supply both Ensembl core tables from the same **GRCh38 release as the GTF**. They add canonical assignments where the GTF lacks a tag. MANE status takes precedence. For release 113, download the tables into a `GRCh38` directory and add `--gene-table GRCh38/gene.txt.gz --transcript-table GRCh38/transcript.txt.gz` to the command. [Gene table](https://ftp.ensembl.org/pub/release-113/mysql/homo_sapiens_core_113_38/gene.txt.gz), [transcript table](https://ftp.ensembl.org/pub/release-113/mysql/homo_sapiens_core_113_38/transcript.txt.gz).
+You can also supply both Ensembl core tables from the same **GRCh38 release as the GTF**. They add canonical assignments where the GTF lacks a tag. MANE status takes precedence. For release 116, download the tables into a `GRCh38` directory and add `--gene-table GRCh38/gene.txt.gz --transcript-table GRCh38/transcript.txt.gz` to the command. [Gene table](https://ftp.ensembl.org/pub/release-116/mysql/homo_sapiens_core_116_38/gene.txt.gz) · [Transcript table](https://ftp.ensembl.org/pub/release-116/mysql/homo_sapiens_core_116_38/transcript.txt.gz)
 
 ### Updating an existing build
 
-The loader appends transcripts by default. To correct an existing hg19 installation or refresh either build, supply its complete reference files and add `--replace`. Gens replaces that build's transcripts and refreshes the transcript cache timestamp after the import succeeds.
+To refresh a build, load its complete reference files again. If that build already has transcripts, Gens asks before deleting and reloading them. Use `--replace` to skip the prompt in scripts. Gens refreshes the transcript cache timestamp after the import succeeds.
 
-Gens runs one transcript import at a time. With `--replace`, Gens deletes the selected build's transcripts before reloading them. If a reload fails, rerun it with `--replace` and that build's complete reference files. If a terminated loader leaves the MongoDB lock collection `transcripts_loading` behind, confirm that all transcript imports have stopped before dropping it.
+Gens runs one transcript import at a time. If a reload fails, rerun it with that build's complete reference files. If a terminated loader leaves the MongoDB lock collection `transcripts_loading` behind, confirm that all transcript imports have stopped before dropping it.
 
 ## Loading samples into Gens
 

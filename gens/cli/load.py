@@ -2,6 +2,7 @@
 
 import gzip
 import logging
+from functools import partial
 from os import getenv
 from pathlib import Path
 from typing import TextIO
@@ -392,7 +393,9 @@ def annotations(
     ),
 )
 @click.option(
-    "--replace", is_flag=True, help="Replace the existing transcripts for this build."
+    "--replace",
+    is_flag=True,
+    help="Replace the existing transcripts for this build without prompting.",
 )
 def transcripts(
     file: str,
@@ -429,7 +432,15 @@ def transcripts(
         with open_text_or_gzip(file) as gtf:
             records = build_transcripts(gtf, mane_info, genome_build, canonical)
         db = cli_db.get_cli_db([TRANSCRIPTS_COLLECTION])
-        create_transcripts(records, db, replace_build=genome_build if replace else None)
+        confirm_replace = partial(
+            click.confirm, f"Replace the existing GRCh{genome_build.value} transcripts?"
+        )
+        create_transcripts(
+            records,
+            db,
+            genome_build,
+            confirm_replace=None if replace else confirm_replace,
+        )
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
     click.secho("Finished loading transcripts ✔", fg="green")

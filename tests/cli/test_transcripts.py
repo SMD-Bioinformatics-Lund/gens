@@ -32,11 +32,12 @@ def _build_transcript():
     )
 
 
-def test_load_transcripts_invokes_crud(
+def test_load_transcripts_confirms_replacement(
     cli_load: Any,
     tmp_path: Path,
     db: mongomock.Database,
 ):
+    """Load a new build directly and require approval to reload it."""
 
     gtf = tmp_path / "transcript.gtf"
     gtf_content = (
@@ -62,11 +63,10 @@ def test_load_transcripts_invokes_crud(
         "t1\tHGNC:1\trs1\tMANE Select\n"
     )
 
-    assert cli_load.transcripts.callback is not None
-
-    cli_load.transcripts.callback(
-        file=str(gtf), mane=str(mane), genome_build=GenomeBuild(38)
-    )
+    args = ["transcripts", "-b", "38", "--file", str(gtf), "--mane", str(mane)]
+    runner = CliRunner()
+    result = runner.invoke(cli_load.load, args)
+    assert result.exit_code == 0, result.output
 
     coll = db.get_collection(TRANSCRIPTS_COLLECTION)
 
@@ -79,8 +79,18 @@ def test_load_transcripts_invokes_crud(
     assert rec["refseq_id"] == "rs1"
     assert rec["mane"] == "MANE Select"
 
+    declined = runner.invoke(cli_load.load, args, input="n\n")
+    assert declined.exit_code == 1, declined.output
+    assert "Replace the existing GRCh38 transcripts?" in declined.output
+    assert list(coll.find()) == [rec]
 
-def test_create_transcripts_appends_directly(
+    accepted = runner.invoke(cli_load.load, args, input="y\n")
+    assert accepted.exit_code == 0, accepted.output
+    assert coll.count_documents({}) == 1
+    assert coll.find_one({"_id": rec["_id"]}) is None
+
+
+def test_create_transcripts_replaces_directly(
     monkeypatch: pytest.MonkeyPatch, db: mongomock.Database
 ) -> None:
 
@@ -88,15 +98,16 @@ def test_create_transcripts_appends_directly(
 
     monkeypatch.setattr(transcripts_mod, "register_data_update", lambda db, col: None)
 
-    def reject_staged_append(*args, **kwargs):
-        pytest.fail("An append should write directly to the transcript collection")
+    def reject_staged_insert(*args, **kwargs):
+        pytest.fail("A reload should write directly to the transcript collection")
 
-    monkeypatch.setattr(db.transcripts_loading, "insert_many", reject_staged_append)
+    monkeypatch.setattr(db.transcripts_loading, "insert_many", reject_staged_insert)
 
     coll = db.get_collection(TRANSCRIPTS_COLLECTION)
+    coll.insert_one({"genome_build": 38, "transcript_id": "old"})
 
     tr = _build_transcript()
-    transcripts_mod.create_transcripts([tr], db)
+    transcripts_mod.create_transcripts([tr], db, GenomeBuild.HG38)
 
     assert coll.count_documents({}) == 1
     assert coll.find_one({"transcript_id": "t1"}) is not None
@@ -287,40 +298,34 @@ def test_grch38_rejects_an_invalid_mane_header(cli_load, tmp_path, db):
     assert db.list_collection_names() == []
 
 
-@pytest.mark.parametrize("replace", [False, True])
-def test_failed_insert_removes_new_records(db, monkeypatch, replace):
+def test_failed_insert_removes_new_records(db, monkeypatch):
     from gens.crud.transcripts import create_transcripts
 
     tr = _build_transcript()
-    create_transcripts([tr], db)
-    original = db.transcripts.find_one()
+    create_transcripts([tr], db, GenomeBuild.HG38)
     update = db.updates.find_one()
-    expected_records = [] if replace else [original]
 
     insert_many = db.transcripts.insert_many
 
     def fail_insert(documents):
-        assert list(db.transcripts.find()) == expected_records
+        assert db.transcripts.count_documents({}) == 0
         insert_many(documents[:1])
         raise RuntimeError("interrupted import")
 
     monkeypatch.setattr(db.transcripts, "insert_many", fail_insert)
     with pytest.raises(RuntimeError, match="interrupted import"):
-        create_transcripts(
-            [tr, tr], db, replace_build=GenomeBuild.HG38 if replace else None
-        )
-    assert list(db.transcripts.find()) == expected_records
+        create_transcripts([tr, tr], db, GenomeBuild.HG38)
+    assert db.transcripts.count_documents({}) == 0
     assert db.updates.find_one() == update
     assert "transcripts_loading" not in db.list_collection_names()
 
 
-@pytest.mark.parametrize("replace_build", [None, GenomeBuild.HG38])
-def test_concurrent_import_preserves_active_lock(db, replace_build):
+def test_concurrent_import_preserves_active_lock(db):
     from gens.crud.transcripts import create_transcripts
 
     active_import = {"_id": "transcript-import"}
     db.transcripts_loading.insert_one(active_import)
     with pytest.raises(ValueError, match="A transcript import already owns"):
-        create_transcripts([_build_transcript()], db, replace_build=replace_build)
+        create_transcripts([_build_transcript()], db, GenomeBuild.HG38)
     assert db.transcripts_loading.find_one() == active_import
     assert db.transcripts.count_documents({}) == 0
