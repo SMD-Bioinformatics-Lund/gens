@@ -81,13 +81,21 @@ gens update sample \
 Notes:
 
 * `--sample-id`, `--case-id`, and `--genome-build` identify the sample to update.
-* `--meta` replaces existing metadata with the same file name on that sample.
-* Without `--force`, Gens asks for confirmation before overwriting existing metadata.
+* `--meta` adds a new metadata file or replaces the entry with the same file name on that sample. Other metadata files are preserved.
+* Without `--force`, Gens asks for confirmation before replacing an entry. Declining cancels the entire update.
 * Repeat the command with a different `--meta` file to update multiple metadata files.
 
 ### Loading a full case
 
 Alternatively, you can load a full case from a Gens YAML file.
+
+List each sample ID only once. Gens rejects repeated IDs before loading any samples.
+If the internal `case_id` already exists, Gens requires `gens load case --update example_case.yaml` before loading any samples into that case.
+With `--update`, Gens loads new samples, skips samples already loaded for that case and genome build, and reports any skipped samples with a nonzero exit status.
+
+Use `gens load case --update --force example_case.yaml` to overwrite existing sample fields from the YAML. Omitted optional fields such as `sex` and `sample_type` take their YAML defaults.
+The files in `meta_files` replace all existing metadata for that sample. Omitting `meta_files` or setting it to an empty list clears all metadata for the overwritten sample.
+Replacing an existing sample annotation track still requires confirmation.
 
 Example (only `case_id`, `genome_build` and samples `sample_id`, `baf` and `coverage` are mandatory):
 

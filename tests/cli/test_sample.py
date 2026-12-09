@@ -590,15 +590,79 @@ def test_load_case_cli_from_yaml(
     ]
 
 
-def test_case_load_skips_duplicate_and_continues(
-    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+@pytest.mark.parametrize("options", [[], ["--update", "--force"]])
+def test_case_load_rejects_repeated_yaml_sample_ids_before_loading(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path, options: list[str]
 ) -> None:
     write_sample_track(tmp_path / "track.gz")
-    (tmp_path / "meta.tsv").write_text("type\tvalue\nA\t1\n")
     manifest = tmp_path / "case.yml"
     manifest.write_text(
         "case_id: demo\ngenome_build: 38\nsamples:\n"
         "  - {sample_id: first, baf: track.gz, coverage: track.gz}\n"
+        "  - {sample_id: second, baf: track.gz, coverage: track.gz}\n"
+        "  - {sample_id: first, baf: missing.gz, coverage: track.gz}\n"
+        "  - {sample_id: second, baf: track.gz, coverage: track.gz}\n"
+    )
+
+    result = CliRunner().invoke(cli_load.case, [*options, str(manifest)])
+
+    assert result.exit_code == 2
+    assert "Case YAML repeats sample IDs 'first', 'second'" in result.output
+    assert db[SAMPLES_COLLECTION].count_documents({}) == 0
+
+
+@pytest.mark.parametrize("options", [[], ["--force"]])
+def test_case_load_requires_update_for_existing_case(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path, options: list[str]
+) -> None:
+    write_sample_track(tmp_path / "track.gz")
+    manifest = tmp_path / "case.yml"
+    case_header = "case_id: demo\ngenome_build: 38\nsamples:\n"
+    manifest.write_text(
+        case_header + "  - {sample_id: original, baf: track.gz, coverage: track.gz}\n"
+    )
+    runner = CliRunner()
+    result = runner.invoke(cli_load.case, [str(manifest)])
+    assert result.exit_code == 0
+    samples = db[SAMPLES_COLLECTION]
+    original = samples.find_one()
+    assert original is not None
+
+    manifest.write_text(
+        case_header + "  - {sample_id: new, baf: track.gz, coverage: track.gz}\n"
+    )
+    result = runner.invoke(cli_load.case, [*options, str(manifest)])
+
+    assert result.exit_code == 1
+    assert 'Case "demo" already exists' in result.output
+    assert "Use --update to load into this case" in result.output
+    assert list(samples.find()) == [original]
+
+    result = runner.invoke(cli_load.case, ["--update", str(manifest)])
+
+    assert result.exit_code == 0
+    assert set(samples.distinct("sample_id")) == {"original", "new"}
+    assert samples.find_one({"sample_id": "original"}) == original
+
+
+def test_case_load_skips_existing_sample_and_continues(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    track = write_sample_track(tmp_path / "track.gz")
+    meta = tmp_path / "meta.tsv"
+    meta.write_text("type\tvalue\nA\t1\n")
+    runner = CliRunner()
+    identity = ["-n", "demo", "-i", "first", "-b", "38"]
+    files = ["-a", str(track), "-c", str(track), "--meta", str(meta)]
+    result = runner.invoke(cli_load.sample, [*identity, *files])
+    assert result.exit_code == 0
+    samples = db[SAMPLES_COLLECTION]
+    original = samples.find_one({"sample_id": "first"})
+    meta.write_text("type\tvalue\nA\t2\n")
+
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
         "  - sample_id: first\n"
         "    baf: track.gz\n"
         "    coverage: track.gz\n"
@@ -607,16 +671,85 @@ def test_case_load_skips_duplicate_and_continues(
         "  - {sample_id: last, baf: track.gz, coverage: track.gz}\n"
     )
 
-    result = CliRunner().invoke(cli_load.case, [str(manifest)])
+    result = runner.invoke(cli_load.case, ["--update", str(manifest)])
 
     assert result.exit_code == 1
     assert "Duplicate sample(s): first" in result.output
     assert (
-        "2 sample(s), 0 meta file reference(s), and 0 sample annotation track(s)"
+        "1 sample(s), 0 meta file reference(s), and 0 sample annotation track(s)"
         in result.output
     )
-    assert result.output.count('Loaded sample "first"') == 1
-    assert set(db[SAMPLES_COLLECTION].distinct("sample_id")) == {"first", "last"}
+    assert set(samples.distinct("sample_id")) == {"first", "last"}
+    assert samples.find_one({"sample_id": "first"}) == original
+
+
+def test_case_load_force_overwrites_samples_and_replaces_metadata(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    write_sample_track(tmp_path / "track.gz")
+    replacement_track = write_sample_track(tmp_path / "replacement.gz")
+    replaced_meta = tmp_path / "replaced.tsv"
+    replaced_meta.write_text("type\tvalue\nA\t1\n")
+    (tmp_path / "old.tsv").write_text("type\tvalue\nB\t2\n")
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - sample_id: first\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    sex: M\n"
+        "    meta_files: [replaced.tsv, old.tsv]\n"
+        "  - sample_id: second\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    meta_files: [old.tsv]\n"
+    )
+    runner = CliRunner()
+    result = runner.invoke(cli_load.case, [str(manifest)])
+    assert result.exit_code == 0
+    samples = db[SAMPLES_COLLECTION]
+    original_first = samples.find_one({"sample_id": "first"})
+    original_second = samples.find_one({"sample_id": "second"})
+    assert original_first is not None
+    assert original_second is not None and original_second["meta"]
+
+    replaced_meta.write_text("type\tvalue\nA\t3\n")
+    (tmp_path / "new.tsv").write_text("type\tvalue\nC\t4\n")
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\ndisplay_case_id: '$label'\nsamples:\n"
+        "  - sample_id: first\n"
+        "    baf: replacement.gz\n"
+        "    coverage: replacement.gz\n"
+        "    sex: F\n"
+        "    meta_files: [replaced.tsv, new.tsv]\n"
+        "  - {sample_id: second, baf: replacement.gz, coverage: replacement.gz}\n"
+        "  - {sample_id: third, baf: replacement.gz, coverage: replacement.gz}\n"
+    )
+
+    result = runner.invoke(cli_load.case, ["--update", "--force", str(manifest)])
+
+    assert result.exit_code == 0, result.output
+    assert "3 sample(s), 2 meta file reference(s)" in result.output
+    assert set(samples.distinct("sample_id")) == {"first", "second", "third"}
+    first = samples.find_one({"sample_id": "first"})
+    second = samples.find_one({"sample_id": "second"})
+    third = samples.find_one({"sample_id": "third"})
+    assert first is not None and second is not None and third is not None
+    assert first["_id"] == original_first["_id"]
+    assert first["created_at"] == original_first["created_at"]
+    assert first["display_case_id"] == "$label"
+    assert first["sex"] == "F"
+    assert first["baf_file"] == str(replacement_track)
+    assert first["coverage_file"] == str(replacement_track)
+    assert [
+        (entry["file_name"], entry["data"][0]["value"]) for entry in first["meta"]
+    ] == [
+        ("replaced.tsv", "3"),
+        ("new.tsv", "4"),
+    ]
+    assert second["baf_file"] == str(replacement_track)
+    assert second["meta"] == []
+    assert third["meta"] == []
 
 
 def test_load_case_cli_from_yaml_without_display_case_id(
