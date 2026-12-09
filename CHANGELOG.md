@@ -11,8 +11,6 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
-- Bump the application version to 4.6.3. [#771](https://github.com/SMD-Bioinformatics-Lund/gens/pull/771)
-
 ### Fixed
 
 - Keep delayed responses from an earlier view from overwriting the current track data. [#768](https://github.com/SMD-Bioinformatics-Lund/gens/pull/768)
