@@ -17,6 +17,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- Use the selected main sample consistently in the overview and multi-chromosome coverage and sample annotation tracks. [#765](https://github.com/SMD-Bioinformatics-Lund/gens/pull/765)
 - Keep delayed responses from an earlier view from overwriting the current track data. [#768](https://github.com/SMD-Bioinformatics-Lund/gens/pull/768)
 - Normalize chromosome names in global and sample annotation TSVs (for example, `chr1` becomes `1`), use grey for blank or `.` colors, and skip empty comments. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
 - Reject repeated sample IDs in case YAML before loading any samples. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)

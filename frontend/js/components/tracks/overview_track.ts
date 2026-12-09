@@ -34,6 +34,8 @@ export class OverviewTrack extends CanvasTrack {
   private staticBuffer: HTMLCanvasElement;
   private staticCtx: CanvasRenderingContext2D;
   private drawLabels: boolean;
+  private sampleKey: string;
+  private renderSeq = 0;
 
   constructor(
     id: string,
@@ -46,6 +48,7 @@ export class OverviewTrack extends CanvasTrack {
     getRegion: () => Region,
     drawLabels: boolean,
     yAxis: Axis,
+    private readonly getSampleKey: () => string,
   ) {
     super(id, label, settings);
 
@@ -98,11 +101,21 @@ export class OverviewTrack extends CanvasTrack {
 
   async render(settings: RenderSettings) {
     const firstTime = this.renderData == null;
-    const dataChanged = firstTime || settings.reloadData;
+    const sampleKey = this.getSampleKey();
+    const sampleChanged = this.sampleKey !== sampleKey;
+    const dataChanged = firstTime || settings.reloadData || sampleChanged;
     const sizeChanged = firstTime || settings.resized;
 
     if (dataChanged) {
-      this.renderData = await this.getRenderData();
+      const renderSeq = ++this.renderSeq;
+      const data = await this.getRenderData();
+      // A newer fetch advances this.renderSeq. The selected sample can also
+      // change before another fetch starts, so check its key as well.
+      if (renderSeq !== this.renderSeq || sampleKey !== this.getSampleKey()) {
+        return;
+      }
+      this.renderData = data;
+      this.sampleKey = sampleKey;
     }
 
     super.syncDimensions();
@@ -118,7 +131,7 @@ export class OverviewTrack extends CanvasTrack {
 
     this.pxRanges = metrics.pxRanges;
 
-    if (sizeChanged || settings.mainSampleChanged) {
+    if (sizeChanged || sampleChanged || settings.mainSampleChanged) {
       this.staticBuffer.width = this.dimensions.width * PIXEL_RATIO;
       this.staticBuffer.height = this.dimensions.height * PIXEL_RATIO;
       this.staticCtx.resetTransform();
