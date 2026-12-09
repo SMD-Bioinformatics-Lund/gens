@@ -15,6 +15,7 @@ from gens.cli.util.load_helpers import (
     load_annotations_data,
     load_sample_annotation_data,
     load_sample_data,
+    parse_sample_annotation_track,
 )
 from gens.cli.util.util import ChoiceType, resolve_existing_path
 from gens.crud.annotations import (
@@ -108,7 +109,7 @@ def load() -> None:
 @click.option(
     "--force",
     is_flag=True,
-    help="Overwrite existing sample without prompting",
+    help="Overwrite the sample and its metadata, and clear its annotation tracks.",
 )
 def sample(
     sample_id: str,
@@ -147,7 +148,12 @@ def sample(
 @load.command("case")
 @click.argument("config_file", type=click.Path(exists=True, path_type=Path))
 @click.option("--update", is_flag=True, help="Allow loading into an existing case.")
-def case(config_file: Path, update: bool = False) -> None:
+@click.option(
+    "--force",
+    is_flag=True,
+    help="With --update, overwrite matching samples, metadata, and annotation tracks.",
+)
+def case(config_file: Path, force: bool = False, update: bool = False) -> None:
     """Load a full case from YAML including samples, sample metadata and sample annotations."""
     case_config = load_case_config(config_file)
     if not update:
@@ -172,6 +178,30 @@ def case(config_file: Path, update: bool = False) -> None:
             )
             for path in sample_config.meta_files
         ]
+        sample_annotations = sample_config.sample_annotations
+        parsed_tracks = []
+        if force:
+            sample_annotations = list(
+                {
+                    annotation.name: annotation for annotation in sample_annotations
+                }.values()
+            )
+            # Validate the new tracks before the sample overwrite clears the old ones.
+            parsed_tracks = [
+                parse_sample_annotation_track(
+                    sample_id=sample_config.sample_id,
+                    case_id=case_config.case_id,
+                    genome_build=case_config.genome_build,
+                    file=resolve_existing_path(
+                        annotation.file,
+                        base_dir,
+                        f'Sample annotation file for "{annotation.name}"',
+                    ),
+                    name=annotation.name,
+                    is_tsv=annotation.format == "tsv",
+                )
+                for annotation in sample_annotations
+            ]
 
         was_loaded = load_sample_data(
             sample_id=sample_config.sample_id,
@@ -189,7 +219,8 @@ def case(config_file: Path, update: bool = False) -> None:
             meta_files=sample_meta_file_paths,
             sample_type=sample_config.sample_type,
             sex=sample_config.sex,
-            force=False,
+            force=force,
+            annotation_tracks=parsed_tracks,
         )
         if not was_loaded:
             skipped_samples.append(sample_config.sample_id)
@@ -204,21 +235,21 @@ def case(config_file: Path, update: bool = False) -> None:
             fg="cyan",
         )
 
-        for sample_annot in sample_config.sample_annotations:
-            resolved_sample_annot_file = resolve_existing_path(
-                sample_annot.file,
-                base_dir,
-                f'Sample annotation file for "{sample_config.sample_id}"',
-            )
-            load_sample_annotation_data(
-                sample_id=sample_config.sample_id,
-                case_id=case_config.case_id,
-                genome_build=case_config.genome_build,
-                file=resolved_sample_annot_file,
-                name=sample_annot.name,
-                force=False,
-                is_tsv=sample_annot.format == "tsv",
-            )
+        for sample_annot in sample_annotations:
+            if not force:
+                load_sample_annotation_data(
+                    sample_id=sample_config.sample_id,
+                    case_id=case_config.case_id,
+                    genome_build=case_config.genome_build,
+                    file=resolve_existing_path(
+                        sample_annot.file,
+                        base_dir,
+                        f'Sample annotation file for "{sample_config.sample_id}"',
+                    ),
+                    name=sample_annot.name,
+                    force=False,
+                    is_tsv=sample_annot.format == "tsv",
+                )
             total_sample_annotations += 1
             click.secho(
                 (

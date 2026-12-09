@@ -1,9 +1,11 @@
 """Helpers for CLI load commands."""
 
+from collections.abc import Sequence
 from logging import Logger
 from pathlib import Path
 
 import click
+from pymongo.database import Database
 
 from gens.cli.util import db as cli_db
 from gens.cli.util.annotations import parse_raw_records, upsert_annotation_track
@@ -19,6 +21,7 @@ from gens.crud.sample_annotations import (
     create_sample_annotation_track,
     create_sample_annotations_for_track,
     delete_sample_annotations_for_track,
+    delete_sample_annotation_tracks_for_sample,
     get_sample_annotation_track,
 )
 from gens.crud.samples import create_sample, update_sample
@@ -47,8 +50,17 @@ def load_sample_data(
     sex: SampleSex | None,
     force: bool = False,
     display_case_id: str | None = None,
+    *,
+    annotation_tracks: Sequence[
+        tuple[SampleAnnotationTrack, list[SampleAnnotationRecord]]
+    ] = (),
 ) -> bool:
-    db = cli_db.get_cli_db([SAMPLES_COLLECTION])
+    collections = [SAMPLES_COLLECTION]
+    if annotation_tracks:
+        collections.extend(
+            [SAMPLE_ANNOTATION_TRACKS_COLLECTION, SAMPLE_ANNOTATIONS_COLLECTION]
+        )
+    db = cli_db.get_cli_db(collections)
 
     baf_file = Path(baf).resolve()
     coverage_file = Path(coverage).resolve()
@@ -68,19 +80,17 @@ def load_sample_data(
     )
 
     if force:
-        sample_exists = (
-            db.get_collection(SAMPLES_COLLECTION).find_one(
-                {
-                    "sample_id": sample_obj.sample_id,
-                    "case_id": sample_obj.case_id,
-                    "genome_build": sample_obj.genome_build,
-                }
+        overwritten = update_sample(db, sample_obj)
+        if overwritten or annotation_tracks:
+            delete_sample_annotation_tracks_for_sample(
+                genome_build=sample_obj.genome_build,
+                db=db,
+                sample_id=sample_id,
+                case_id=case_id,
             )
-            is not None
-        )
-        if sample_exists:
-            update_sample(db, sample_obj)
-            return True
+        for track, annotations in annotation_tracks:
+            save_sample_annotation_track(db, track, annotations)
+        return True
 
     return create_sample(db, sample_obj)
 
@@ -111,7 +121,39 @@ def load_sample_annotation_data(
             f"{sample_id}/{case_id} ({genome_build}). Overwrite it?",
             abort=True,
         )
-    track_id = track_in_db.track_id if track_in_db is not None else PydanticObjectId()
+    track, annotations = parse_sample_annotation_track(
+        sample_id,
+        case_id,
+        genome_build,
+        file,
+        name,
+        is_tsv,
+        track_id=track_in_db.track_id if track_in_db is not None else None,
+    )
+    save_sample_annotation_track(
+        db, track, annotations, overwrite=track_in_db is not None
+    )
+
+
+def parse_sample_annotation_track(
+    sample_id: str,
+    case_id: str,
+    genome_build: GenomeBuild,
+    file: Path,
+    name: str,
+    is_tsv: bool,
+    *,
+    track_id: PydanticObjectId | None = None,
+) -> tuple[SampleAnnotationTrack, list[SampleAnnotationRecord]]:
+    track = SampleAnnotationTrack(
+        sample_id=sample_id,
+        case_id=case_id,
+        name=name,
+        description="",
+        genome_build=genome_build,
+    )
+    if track_id is None:
+        track_id = PydanticObjectId()
 
     if is_tsv:
         records = parse_tsv_file(file)
@@ -135,19 +177,21 @@ def load_sample_annotation_data(
     ]
     if not annotations:
         raise click.ClickException("The sample annotation file contains no intervals")
+    return track, annotations
 
-    if track_in_db is None:
-        track = SampleAnnotationTrack(
-            sample_id=sample_id,
-            case_id=case_id,
-            name=name,
-            description="",
-            genome_build=genome_build,
-        )
-        create_sample_annotation_track(track, db, track_id=track_id)
-    else:
+
+def save_sample_annotation_track(
+    db: Database,
+    track: SampleAnnotationTrack,
+    annotations: list[SampleAnnotationRecord],
+    *,
+    overwrite: bool = False,
+) -> None:
+    track_id = annotations[0].track_id
+    if overwrite:
         delete_sample_annotations_for_track(track_id, db)
-
+    else:
+        create_sample_annotation_track(track, db, track_id=track_id)
     create_sample_annotations_for_track(annotations, db)
 
 
