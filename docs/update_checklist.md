@@ -147,7 +147,7 @@ gens load transcripts -b 38 \
     --mane /dump/MANE.GRCh38.v1.5.summary.txt.gz
 ```
 
-- [ ] For an hg19 installation, load the [GRCh37 release 87 reference files](admin_guide/load_gens_data.md#grch37-hg19) and verify that the default Genes track shows RUNX1 on chromosome 21.
+- [ ] For an hg19 installation, load the [GRCh37 reference files](admin_guide/load_gens_data.md#grch37-hg19) and verify that the default Genes track shows RUNX1 on chromosome 21.
 
 - [ ] Load the HG002 sample
 

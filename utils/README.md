@@ -42,7 +42,7 @@ python utils/annotate_grch37_canonical.py --download \
     --output Homo_sapiens.GRCh37.87.canonical.gtf.gz
 ```
 
-To load GRCh37 into Gens directly, give the original GTF and both tables to `gens load transcripts -b 37`. See the [GRCh37 loading guide](../docs/admin_guide/load_gens_data.md#grch37-hg19).
+To load GRCh37 into Gens directly, use `gens load transcripts -b 37` with the GTF and core tables from the [GRCh37 loading guide](../docs/admin_guide/load_gens_data.md#grch37-hg19).
 
 ## `generate_roh_and_upd_tracks.py`
 

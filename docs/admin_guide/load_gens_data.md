@@ -24,12 +24,12 @@ Optionally, you can provide a local JSON assembly file with `--file` instead of 
 
 ### GRCh37 (hg19)
 
-Use the Ensembl release 87 GTF and the two tables from its matching core database. The GTF lacks canonical transcript tags. Gens looks up each gene's canonical transcript in the tables and matches its Ensembl gene ID, transcript ID and transcript version to the GTF.
+Use the GTF and core tables from the Ensembl release 116 GRCh37 archive. The archive pairs the release 87 GTF with the release 116 core tables. The GTF lacks canonical transcript tags, so Gens matches the selections from the tables by Ensembl gene ID, transcript ID and transcript version.
 
 ```bash
-curl -fLO https://ftp.ensembl.org/pub/grch37/release-87/gtf/homo_sapiens/Homo_sapiens.GRCh37.87.gtf.gz
-curl -fLO https://ftp.ensembl.org/pub/grch37/release-87/mysql/homo_sapiens_core_87_37/gene.txt.gz
-curl -fLO https://ftp.ensembl.org/pub/grch37/release-87/mysql/homo_sapiens_core_87_37/transcript.txt.gz
+curl -fLO https://ftp.ensembl.org/pub/grch37/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh37.87.gtf.gz
+curl -fLO https://ftp.ensembl.org/pub/grch37/release-116/mysql/homo_sapiens_core_116_37/gene.txt.gz
+curl -fLO https://ftp.ensembl.org/pub/grch37/release-116/mysql/homo_sapiens_core_116_37/transcript.txt.gz
 gens load transcripts -b 37 --file Homo_sapiens.GRCh37.87.gtf.gz \
     --gene-table gene.txt.gz --transcript-table transcript.txt.gz
 ```

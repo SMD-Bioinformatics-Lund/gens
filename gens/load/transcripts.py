@@ -70,39 +70,22 @@ def _read_ensembl_core_rows(
 ) -> Generator[dict[str, str], None, None]:
     r"""Read named fields from a headerless, tab-separated Ensembl core table.
 
-    The supplied columns name the fields in dump order. Older Ensembl layouts
-    add a status column immediately before description. The row's field count
-    selects the layout, and all values are returned as strings.
-
-    The example uses a shortened column list to show both layouts.
+    The supplied columns name the fields in dump order. Each row must have
+    one value per column, and all values are returned as strings.
 
     >>> columns = ("gene_id", "description")
-    >>> rows = ["42\tExample gene", "42\tKNOWN\tExample gene"]
-    >>> for row in _read_ensembl_core_rows(rows, columns, "gene"):
-    ...     print(row)
-    {'gene_id': '42', 'description': 'Example gene'}
-    {'gene_id': '42', 'status': 'KNOWN', 'description': 'Example gene'}
+    >>> list(_read_ensembl_core_rows(["42\tExample gene"], columns, "gene"))
+    [{'gene_id': '42', 'description': 'Example gene'}]
     """
-    description_index = columns.index("description")
-    columns_with_status = (
-        *columns[:description_index],
-        "status",
-        *columns[description_index:],
-    )
-    columns_by_count = {
-        len(columns): columns,
-        len(columns_with_status): columns_with_status,
-    }
+    expected_count = len(columns)
     for fields in csv.reader(table, delimiter="\t", quoting=csv.QUOTE_NONE):
         field_count = len(fields)
-        row_columns = columns_by_count.get(field_count)
-        if row_columns is None:
-            expected_counts = " or ".join(map(str, columns_by_count))
+        if field_count != expected_count:
             raise ValueError(
                 f"Invalid Ensembl core {table_name} table row. "
-                f"Expected {expected_counts} columns, found {field_count}."
+                f"Expected {expected_count} columns, found {field_count}."
             )
-        yield dict(zip(row_columns, fields))
+        yield dict(zip(columns, fields))
 
 
 def parse_ensembl_canonical(

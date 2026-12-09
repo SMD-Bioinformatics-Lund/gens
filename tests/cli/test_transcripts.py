@@ -123,9 +123,10 @@ def _gtf_transcript(transcript_id, version="1", canonical_tag=False):
     return line + (' tag "Ensembl_canonical";\n' if canonical_tag else "\n")
 
 
-def _core_tables(tmp_path, build, canonical_transcripts):
+def _core_tables(tmp_path, canonical_transcripts):
     gene = tmp_path / "gene.txt.gz"
     transcript = tmp_path / "transcript.txt"
+    prefix = [""] * 10
     with gzip.open(gene, "wt", encoding="utf-8") as genes, transcript.open(
         "w", encoding="utf-8"
     ) as transcripts:
@@ -133,8 +134,6 @@ def _core_tables(tmp_path, build, canonical_transcripts):
             canonical_transcripts, start=1
         ):
             gene_pk, transcript_pk = str(i), str(i + 100)
-            # Release 87 has one additional column before the canonical ID.
-            prefix = [""] * (11 if build == 37 else 10)
             genes.write(
                 "\t".join([gene_pk, *prefix, transcript_pk, gene_id, "1", "", ""])
                 + "\n"
@@ -159,7 +158,7 @@ def _core_tables(tmp_path, build, canonical_transcripts):
 
 def test_grch37_replaces_only_its_build_with_ensembl_selection(cli_load, tmp_path, db):
     canonical = "ENST00000300305"
-    tables = _core_tables(tmp_path, 37, [("ENSG00000159216", canonical, "3")])
+    tables = _core_tables(tmp_path, [("ENSG00000159216", canonical, "3")])
     gtf = tmp_path / "reference.gtf"
     gtf.write_text(
         "#!genome-build GRCh37.p13\n"
@@ -226,7 +225,6 @@ def test_grch38_prioritizes_mane_and_uses_gtf_tags(cli_load, tmp_path, db, with_
     if with_tables:
         args += _core_tables(
             tmp_path,
-            38,
             [("ENSG00000159216", "select", "1"), ("G2", "table-only", "1")],
         )
     result = CliRunner().invoke(cli_load.load, args)
