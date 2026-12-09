@@ -1,5 +1,6 @@
 import { STYLE } from "../../constants";
 import { GensSession } from "../../state/gens_session";
+import { getSampleKey } from "../../util/utils";
 import { DataTrack } from "../tracks/base_tracks/data_track";
 import { OverviewTrack } from "../tracks/overview_track";
 import { DataTrackWrapper } from "./track_view";
@@ -23,7 +24,7 @@ export function makeTrackContainer(
 export function createOverviewTrack(
   id: string,
   label: string,
-  getData: () => Promise<Record<string, RenderDot[]>>,
+  getData: (sample: Sample) => Promise<Record<string, RenderDot[]>>,
   yRange: Rng,
   chromSizes: Record<string, number>,
   chromClick: (chrom: string) => void,
@@ -38,11 +39,13 @@ export function createOverviewTrack(
     chromClick,
     yRange,
     async () => {
+      const sample = session.getMainSample();
+      const sampleLabel = session.getDisplaySampleLabel(sample);
       return {
-        dotsPerChrom: await getData(),
+        dotsPerChrom: await getData(sample),
         xRange: session.pos.getXRange(),
         chromosome: session.pos.getChromosome(),
-        sampleLabel: session.getDisplaySampleLabel(session.getMainSample()),
+        sampleLabel,
       };
     },
     () => {
@@ -56,6 +59,7 @@ export function createOverviewTrack(
     },
     true,
     yAxis,
+    () => getSampleKey(session.getMainSample()),
   );
   return overviewTrack;
 }

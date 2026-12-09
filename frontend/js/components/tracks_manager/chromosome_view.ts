@@ -6,7 +6,7 @@ import {
   TRACK_HEIGHTS,
 } from "../../constants";
 import { GensSession } from "../../state/gens_session";
-import { div } from "../../util/utils";
+import { div, getSampleKey } from "../../util/utils";
 import { DataTrack } from "../tracks/base_tracks/data_track";
 import { ShadowBaseElement } from "../util/shadowbaseelement";
 import { createDataTrackWrapper } from "./utils";
@@ -54,6 +54,8 @@ export class ChromosomeView extends ShadowBaseElement {
   private dataSource: RenderDataSource;
   private tracks: ChromViewTrackInfo[] = [];
   private chromosomeGroups: Record<string, ChromosomeGroup> = {};
+  private sampleKey: string;
+  private sampleLoadId = 0;
 
   constructor() {
     super(template);
@@ -86,12 +88,32 @@ export class ChromosomeView extends ShadowBaseElement {
       };
     }
 
-    const settingSample = this.session.getSamples()[0];
-    const sampleAnnots = await dataSource.getSampleAnnotSources(settingSample);
+    await this.loadSampleTracks(session.getMainSample());
+  }
 
+  private clearTracks(): void {
+    for (const { container } of this.tracks) {
+      container.remove();
+    }
+    this.tracks = [];
+  }
+
+  private async loadSampleTracks(sample: Sample): Promise<boolean> {
+    const loadId = ++this.sampleLoadId;
+    this.sampleKey = getSampleKey(sample);
+    this.clearTracks();
+
+    const sampleAnnots = await this.dataSource.getSampleAnnotSources(sample);
+    if (loadId !== this.sampleLoadId) {
+      return false;
+    }
+
+    const session = this.session;
+    const trackSettings: DataTrackSettings[] = [];
     for (const chrom of CHROMOSOMES) {
-      const dataTrackSetting: DataTrackSettings = {
-        trackId: `chr-cov-${chrom}`,
+      const coverageTrackId = `chr-cov-${chrom}`;
+      trackSettings.push({
+        trackId: coverageTrackId,
         trackLabel: `Log2 cov`,
         trackType: "dot-cov",
         height: {
@@ -99,7 +121,9 @@ export class ChromosomeView extends ShadowBaseElement {
           expandedHeight: TRACK_HEIGHTS.xl,
         },
         showLabelWhenCollapsed: false,
-        isExpanded: false,
+        isExpanded:
+          session.chromTracks.hasTrack(coverageTrackId) &&
+          session.chromTracks.get(coverageTrackId).isExpanded,
         isHidden: false,
         yAxis: {
           range: session.profile.getCoverageRange(),
@@ -108,12 +132,11 @@ export class ChromosomeView extends ShadowBaseElement {
           highlightedYs: [0],
         },
         chromosome: chrom,
-        sample: settingSample,
-      };
+        sample,
+      });
 
-      const annotTrackSettings = [];
       for (const sampleAnnot of sampleAnnots) {
-        const setting: DataTrackSettings = {
+        trackSettings.push({
           trackId: `${sampleAnnot.id}-${chrom}`,
           trackLabel: `Annot. track ${chrom}`,
           trackType: "sample-annotation",
@@ -124,16 +147,12 @@ export class ChromosomeView extends ShadowBaseElement {
           isExpanded: false,
           isHidden: false,
           chromosome: chrom,
-          sample: settingSample,
+          sample,
           sourceId: sampleAnnot.id,
-        };
-        annotTrackSettings.push(setting);
-      }
-
-      for (const track of [dataTrackSetting, ...annotTrackSettings]) {
-        this.session.chromTracks.addTrack(track);
+        });
       }
     }
+    session.chromTracks.setTracks(trackSettings);
 
     const getCovData = (sample: Sample, chrom: string) =>
       this.dataSource.getCovData(sample, chrom, [
@@ -141,7 +160,7 @@ export class ChromosomeView extends ShadowBaseElement {
         this.session.pos.getChromSize(chrom),
       ]);
 
-    for (const trackSetting of this.session.chromTracks.getTracks()) {
+    for (const trackSetting of trackSettings) {
       const chromGroup = this.chromosomeGroups[trackSetting.chromosome];
 
       const getColorBandsPlaceholder = () => [];
@@ -150,7 +169,7 @@ export class ChromosomeView extends ShadowBaseElement {
       if (trackSetting.trackType == "dot-cov") {
         track = getDotTrack(
           session,
-          () => this.session.chromTracks.get(trackSetting.trackId),
+          () => trackSetting,
           () => getCovData(trackSetting.sample, trackSetting.chromosome),
           (_track: DataTrack) => {
             console.warn("No context menu for chromosome view tracks");
@@ -166,7 +185,7 @@ export class ChromosomeView extends ShadowBaseElement {
         track = getBandTrack(
           session,
           this.dataSource,
-          this.session.chromTracks.get(trackSetting.trackId),
+          trackSetting,
           () =>
             this.dataSource.getSampleAnnotationBands(
               trackSetting.sourceId,
@@ -179,8 +198,8 @@ export class ChromosomeView extends ShadowBaseElement {
             this.session.chromTracks.setIsExpanded(trackId, isExpanded);
             this.render({});
           },
-          (trackId: string, expandedHeight: number) => {
-            this.session.chromTracks.setExpandedHeight(trackId, expandedHeight);
+          (_trackId: string, expandedHeight: number) => {
+            trackSetting.height.expandedHeight = expandedHeight;
           },
           getColorBandsPlaceholder,
           () => [1, session.pos.getChromSize("1")],
@@ -203,9 +222,10 @@ export class ChromosomeView extends ShadowBaseElement {
       };
       this.onAddTrack(chromGroup.samples, info);
     }
+    return true;
   }
 
-  public render(settings: RenderSettings) {
+  public async render(settings: RenderSettings) {
     const mainSample = this.session.getMainSample();
     const sampleLabel = this.session.getDisplaySampleLabel(mainSample);
     const caseLabel = this.session.getDisplayCaseLabel(
@@ -213,6 +233,14 @@ export class ChromosomeView extends ShadowBaseElement {
       mainSample.displayCaseId,
     );
     this.sampleLabel.textContent = `${sampleLabel} (${mainSample.sampleType || NO_SAMPLE_TYPE_DEFAULT}, case: ${caseLabel})`;
+
+    // Rebuild the tracks when the selected sample changes. If a newer load
+    // takes over while this one awaits annotations, let it handle the redraw.
+    if (this.sampleKey !== getSampleKey(mainSample)) {
+      if (!(await this.loadSampleTracks(mainSample))) {
+        return;
+      }
+    }
 
     for (const track of this.tracks) {
       track.track.render(settings);
