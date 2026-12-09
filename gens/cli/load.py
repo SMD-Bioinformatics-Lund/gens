@@ -156,13 +156,14 @@ def sample(
 def case(config_file: Path, force: bool = False, update: bool = False) -> None:
     """Load a full case from YAML including samples, sample metadata and sample annotations."""
     case_config = load_case_config(config_file)
-    if not update:
-        samples = cli_db.get_cli_db().get_collection(SAMPLES_COLLECTION)
-        if samples.count_documents({"case_id": case_config.case_id}, limit=1):
-            raise click.ClickException(
-                f'Case "{case_config.case_id}" already exists. '
-                "Use --update to load into this case, or choose a new case_id."
-            )
+    samples = cli_db.get_cli_db().get_collection(SAMPLES_COLLECTION)
+    if not update and samples.count_documents(
+        {"case_id": case_config.case_id}, limit=1
+    ):
+        raise click.ClickException(
+            f'Case "{case_config.case_id}" already exists. '
+            "Use --update to load into this case, or choose a new case_id."
+        )
 
     base_dir = config_file.parent
     skipped_samples: list[str] = []
@@ -170,6 +171,21 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
     total_sample_annotations = 0
 
     for sample_config in case_config.samples:
+        if (
+            update
+            and not force
+            and samples.count_documents(
+                {
+                    "sample_id": sample_config.sample_id,
+                    "case_id": case_config.case_id,
+                    "genome_build": case_config.genome_build,
+                },
+                limit=1,
+            )
+        ):
+            skipped_samples.append(sample_config.sample_id)
+            continue
+
         sample_meta_file_paths = [
             resolve_existing_path(
                 path,
@@ -179,32 +195,29 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
             for path in sample_config.meta_files
         ]
         sample_annotations = sample_config.sample_annotations
-        parsed_tracks = []
         if force:
-            # The YAML lists track files. Parse the replacements before
-            # load_sample_data can clear the old tracks, and pass in the records
-            # so each file is read once. Regular loads read annotations after the
-            # sample insert, so skipped samples' annotation files stay unopened.
             sample_annotations = list(
                 {
                     annotation.name: annotation for annotation in sample_annotations
                 }.values()
             )
-            parsed_tracks = [
-                parse_sample_annotation_track(
-                    sample_id=sample_config.sample_id,
-                    case_id=case_config.case_id,
-                    genome_build=case_config.genome_build,
-                    file=resolve_existing_path(
-                        annotation.file,
-                        base_dir,
-                        f'Sample annotation file for "{annotation.name}"',
-                    ),
-                    name=annotation.name,
-                    is_tsv=annotation.format == "tsv",
-                )
-                for annotation in sample_annotations
-            ]
+
+        # Parse all tracks before inserting the sample or clearing its old tracks.
+        parsed_tracks = [
+            parse_sample_annotation_track(
+                sample_id=sample_config.sample_id,
+                case_id=case_config.case_id,
+                genome_build=case_config.genome_build,
+                file=resolve_existing_path(
+                    annotation.file,
+                    base_dir,
+                    f'Sample annotation file for "{annotation.name}"',
+                ),
+                name=annotation.name,
+                is_tsv=annotation.format == "tsv",
+            )
+            for annotation in sample_annotations
+        ]
 
         was_loaded = load_sample_data(
             sample_id=sample_config.sample_id,
@@ -238,25 +251,11 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
             fg="cyan",
         )
 
-        for sample_annot in sample_annotations:
-            if not force:
-                load_sample_annotation_data(
-                    sample_id=sample_config.sample_id,
-                    case_id=case_config.case_id,
-                    genome_build=case_config.genome_build,
-                    file=resolve_existing_path(
-                        sample_annot.file,
-                        base_dir,
-                        f'Sample annotation file for "{sample_config.sample_id}"',
-                    ),
-                    name=sample_annot.name,
-                    force=False,
-                    is_tsv=sample_annot.format == "tsv",
-                )
+        for track, _ in parsed_tracks:
             total_sample_annotations += 1
             click.secho(
                 (
-                    f'Loaded sample annotation "{sample_annot.name}" '
+                    f'Loaded sample annotation "{track.name}" '
                     f'for sample "{sample_config.sample_id}"'
                 ),
                 fg="cyan",

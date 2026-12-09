@@ -96,10 +96,12 @@ Gens rejects repeated sample IDs in the YAML before loading any samples.
 | Command | What it does |
 | --- | --- |
 | `gens load case example_case.yaml` | Creates a new case. If the internal `case_id` already exists, the command exits with status `1` before loading any samples. |
-| `gens load case --update example_case.yaml` | Creates a case or adds samples to an existing one. It lists samples it skips because they are already loaded. The command exits with status `0` on success, even if it skips every sample. |
+| `gens load case --update example_case.yaml` | Creates a case or adds samples to an existing one. It skips existing samples before opening their files and lists the skips. The command exits with status `0` on success, even if it skips every sample. |
 | `gens load case --update --force example_case.yaml` | Adds new samples and overwrites matching samples listed in the YAML. |
 
 A forced overwrite uses the fields from the YAML and clears omitted optional fields such as `sex` and `sample_type`. The `meta_files` and `sample_annotations` lists supply all the metadata and annotation tracks for the overwritten sample. Omit a list or set it to `[]` to clear that type of data.
+
+Gens checks each sample's annotation files before saving that sample. If a file is missing or invalid, earlier writes stay saved. Fix the file and retry with `--update`, adding `--force` when you intend to overwrite samples.
 
 Example (only `case_id`, `genome_build` and samples `sample_id`, `baf` and `coverage` are mandatory):
 

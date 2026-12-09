@@ -672,15 +672,14 @@ def test_case_load_skips_existing_sample_and_continues(
     assert result.exit_code == 0
     samples = db[SAMPLES_COLLECTION]
     original = samples.find_one({"sample_id": "first"})
-    meta.write_text("type\tvalue\nA\t2\n")
 
     manifest = tmp_path / "case.yml"
     manifest.write_text(
         "case_id: demo\ngenome_build: 38\nsamples:\n"
         "  - sample_id: first\n"
-        "    baf: track.gz\n"
-        "    coverage: track.gz\n"
-        "    meta_files: [meta.tsv]\n"
+        "    baf: moved-baf.gz\n"
+        "    coverage: moved-coverage.gz\n"
+        "    meta_files: [moved-meta.tsv]\n"
         "    sample_annotations: [{name: skipped, file: missing.bed}]\n"
         "  - {sample_id: last, baf: track.gz, coverage: track.gz}\n"
     )
@@ -706,6 +705,48 @@ def test_case_load_skips_existing_sample_and_continues(
         in result.output
     )
     assert list(samples.find()) == loaded
+
+
+def test_case_load_can_retry_after_fixing_an_annotation_file(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    write_sample_track(tmp_path / "track.gz")
+    (tmp_path / "track.bed").write_text("1\t10\t20\tregion\t0\t+\t.\t.\trgb(0,0,255)\n")
+    annotation = tmp_path / "review.tsv"
+    header = "chromosome\tstart\tend\tname\n"
+    annotation.write_text(header)
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - {sample_id: first, baf: track.gz, coverage: track.gz}\n"
+        "  - sample_id: second\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    sample_annotations:\n"
+        "      - {name: regions, file: track.bed}\n"
+        "      - {name: review, file: review.tsv, format: tsv}\n"
+    )
+    runner = CliRunner()
+    result = runner.invoke(cli_load.case, [str(manifest)])
+
+    assert result.exit_code == 1
+    assert "The sample annotation file contains no intervals" in result.output
+    assert db[SAMPLES_COLLECTION].distinct("sample_id") == ["first"]
+    assert db[SAMPLE_ANNOTATION_TRACKS_COLLECTION].count_documents({}) == 0
+
+    annotation.write_text(header + "1\t30\t40\treview\n")
+    result = runner.invoke(cli_load.case, ["--update", str(manifest)])
+
+    assert result.exit_code == 0
+    assert "Skipped existing sample(s): first" in result.output
+    assert set(db[SAMPLES_COLLECTION].distinct("sample_id")) == {"first", "second"}
+    assert set(db[SAMPLE_ANNOTATION_TRACKS_COLLECTION].distinct("name")) == {
+        "regions",
+        "review",
+    }
+    assert (
+        db[SAMPLE_ANNOTATIONS_COLLECTION].count_documents({"sample_id": "second"}) == 2
+    )
 
 
 def test_case_load_force_replaces_metadata_and_annotations(

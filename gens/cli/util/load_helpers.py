@@ -88,11 +88,12 @@ def load_sample_data(
                 sample_id=sample_id,
                 case_id=case_id,
             )
-        for track, annotations in annotation_tracks:
-            save_sample_annotation_track(db, track, annotations)
-        return True
+    elif not create_sample(db, sample_obj):
+        return False
 
-    return create_sample(db, sample_obj)
+    for track, annotations in annotation_tracks:
+        save_sample_annotation_track(db, track, annotations, force=force)
+    return True
 
 
 def load_sample_annotation_data(
@@ -108,19 +109,6 @@ def load_sample_annotation_data(
         [SAMPLE_ANNOTATION_TRACKS_COLLECTION, SAMPLE_ANNOTATIONS_COLLECTION]
     )
 
-    track_in_db = get_sample_annotation_track(
-        genome_build=genome_build,
-        db=db,
-        sample_id=sample_id,
-        case_id=case_id,
-        name=name,
-    )
-    if track_in_db is not None and not force:
-        click.confirm(
-            "A sample annotation track with this name already exists for "
-            f"{sample_id}/{case_id} ({genome_build}). Overwrite it?",
-            abort=True,
-        )
     track, annotations = parse_sample_annotation_track(
         sample_id,
         case_id,
@@ -128,11 +116,8 @@ def load_sample_annotation_data(
         file,
         name,
         is_tsv,
-        track_id=track_in_db.track_id if track_in_db is not None else None,
     )
-    save_sample_annotation_track(
-        db, track, annotations, overwrite=track_in_db is not None
-    )
+    save_sample_annotation_track(db, track, annotations, force=force)
 
 
 def parse_sample_annotation_track(
@@ -142,8 +127,6 @@ def parse_sample_annotation_track(
     file: Path,
     name: str,
     is_tsv: bool,
-    *,
-    track_id: PydanticObjectId | None = None,
 ) -> tuple[SampleAnnotationTrack, list[SampleAnnotationRecord]]:
     track = SampleAnnotationTrack(
         sample_id=sample_id,
@@ -152,8 +135,7 @@ def parse_sample_annotation_track(
         description="",
         genome_build=genome_build,
     )
-    if track_id is None:
-        track_id = PydanticObjectId()
+    track_id = PydanticObjectId()
 
     if is_tsv:
         records = parse_tsv_file(file)
@@ -185,13 +167,27 @@ def save_sample_annotation_track(
     track: SampleAnnotationTrack,
     annotations: list[SampleAnnotationRecord],
     *,
-    overwrite: bool = False,
+    force: bool,
 ) -> None:
-    track_id = annotations[0].track_id
-    if overwrite:
-        delete_sample_annotations_for_track(track_id, db)
+    existing = get_sample_annotation_track(
+        genome_build=track.genome_build,
+        db=db,
+        sample_id=track.sample_id,
+        case_id=track.case_id,
+        name=track.name,
+    )
+    if existing is None:
+        create_sample_annotation_track(track, db, track_id=annotations[0].track_id)
     else:
-        create_sample_annotation_track(track, db, track_id=track_id)
+        if not force:
+            click.confirm(
+                "A sample annotation track with this name already exists for "
+                f"{track.sample_id}/{track.case_id} ({track.genome_build}). Overwrite it?",
+                abort=True,
+            )
+        for annotation in annotations:
+            annotation.track_id = existing.track_id
+        delete_sample_annotations_for_track(existing.track_id, db)
     create_sample_annotations_for_track(annotations, db)
 
 
