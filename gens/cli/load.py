@@ -181,12 +181,15 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
         sample_annotations = sample_config.sample_annotations
         parsed_tracks = []
         if force:
+            # The YAML lists track files. Parse the replacements before
+            # load_sample_data can clear the old tracks, and pass in the records
+            # so each file is read once. Regular loads read annotations after the
+            # sample insert, so skipped samples' annotation files stay unopened.
             sample_annotations = list(
                 {
                     annotation.name: annotation for annotation in sample_annotations
                 }.values()
             )
-            # Validate the new tracks before the sample overwrite clears the old ones.
             parsed_tracks = [
                 parse_sample_annotation_track(
                     sample_id=sample_config.sample_id,
