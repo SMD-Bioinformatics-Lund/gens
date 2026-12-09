@@ -16,35 +16,117 @@ from gens.models.genomic import GenomeBuild
 
 LOG = logging.getLogger(__name__)
 
-CanonicalTranscripts = set[tuple[str, str, str]]
+_ENSEMBL_GENE_COLUMNS = (
+    "gene_id",
+    "biotype",
+    "analysis_id",
+    "seq_region_id",
+    "seq_region_start",
+    "seq_region_end",
+    "seq_region_strand",
+    "display_xref_id",
+    "source",
+    "description",
+    "is_current",
+    "canonical_transcript_id",
+    "stable_id",
+    "version",
+    "created_date",
+    "modified_date",
+)
+
+_ENSEMBL_TRANSCRIPT_COLUMNS = (
+    "transcript_id",
+    "gene_id",
+    "analysis_id",
+    "seq_region_id",
+    "seq_region_start",
+    "seq_region_end",
+    "seq_region_strand",
+    "display_xref_id",
+    "source",
+    "biotype",
+    "description",
+    "is_current",
+    "canonical_translation_id",
+    "stable_id",
+    "version",
+    "created_date",
+    "modified_date",
+)
+
+
+@dataclass(frozen=True)
+class CanonicalTranscript:
+    """Stable Ensembl identifiers used to match a canonical transcript in the GTF."""
+
+    gene_id: str
+    transcript_id: str
+    transcript_version: str
+
+
+def _read_ensembl_core_rows(
+    table: Iterable[str], columns: tuple[str, ...], table_name: str
+) -> Generator[dict[str, str], None, None]:
+    """Read named columns from a headerless Ensembl core table."""
+    # Older Ensembl releases include status immediately before description.
+    description_index = columns.index("description")
+    columns_with_status = (
+        *columns[:description_index],
+        "status",
+        *columns[description_index:],
+    )
+    columns_by_count = {
+        len(columns): columns,
+        len(columns_with_status): columns_with_status,
+    }
+    for fields in csv.reader(table, delimiter="\t", quoting=csv.QUOTE_NONE):
+        field_count = len(fields)
+        row_columns = columns_by_count.get(field_count)
+        if row_columns is None:
+            expected_counts = " or ".join(map(str, columns_by_count))
+            raise ValueError(
+                f"Invalid Ensembl core {table_name} table row. "
+                f"Expected {expected_counts} columns, found {field_count}."
+            )
+        yield dict(zip(row_columns, fields))
 
 
 def parse_ensembl_canonical(
     gene_table: Iterable[str], transcript_table: Iterable[str]
-) -> CanonicalTranscripts:
-    """Resolve canonical transcripts from a matching pair of Ensembl core dumps."""
-    genes_by_canonical_id = {}
-    for fields in csv.reader(gene_table, delimiter="\t", quoting=csv.QUOTE_NONE):
-        if len(fields) not in (16, 17):
-            raise ValueError("Invalid Ensembl core gene table row")
-        # Both core layouts end with canonical_transcript_id, stable_id, version and two dates.
-        canonical_id, gene_stable_id = fields[-5:-3]
+) -> set[CanonicalTranscript]:
+    """Parse canonical transcripts from a matching pair of Ensembl dumps of gene and transcripts tables."""
+    genes_by_canonical_id: dict[str, tuple[str, str]] = {}
+    for gene_row in _read_ensembl_core_rows(gene_table, _ENSEMBL_GENE_COLUMNS, "gene"):
+        canonical_id = gene_row["canonical_transcript_id"]
         if canonical_id not in (r"\N", "0"):
-            genes_by_canonical_id[canonical_id] = (fields[0], gene_stable_id)
+            genes_by_canonical_id[canonical_id] = (
+                gene_row["gene_id"],
+                gene_row["stable_id"],
+            )
 
-    canonical = set()
-    for fields in csv.reader(transcript_table, delimiter="\t", quoting=csv.QUOTE_NONE):
-        if len(fields) not in (17, 18):
-            raise ValueError("Invalid Ensembl core transcript table row")
-        # transcript_id and gene_id are the internal database keys.
-        gene = genes_by_canonical_id.pop(fields[0], None)
+    canonical: set[CanonicalTranscript] = set()
+    for transcript_row in _read_ensembl_core_rows(
+        transcript_table, _ENSEMBL_TRANSCRIPT_COLUMNS, "transcript"
+    ):
+        transcript_id = transcript_row["transcript_id"]
+        gene = genes_by_canonical_id.pop(transcript_id, None)
         if gene is None:
             continue
-        gene_id, gene_stable_id = gene
-        if fields[1] != gene_id:
-            raise ValueError("The Ensembl gene and transcript tables disagree")
-        transcript_stable_id, version = fields[-4:-2]
-        canonical.add((gene_stable_id, transcript_stable_id, version))
+        canonical_gene_id, gene_stable_id = gene
+        transcript_gene_id = transcript_row["gene_id"]
+        if transcript_gene_id != canonical_gene_id:
+            raise ValueError(
+                f"Ensembl gene {canonical_gene_id} lists transcript {transcript_id} "
+                f"as canonical. The transcript table assigns it to gene {transcript_gene_id}."
+            )
+        canonical.add(
+            CanonicalTranscript(
+                gene_id=gene_stable_id,
+                transcript_id=transcript_row["stable_id"],
+                transcript_version=transcript_row["version"],
+            )
+        )
     if not canonical:
         raise ValueError("No canonical transcripts matched between the Ensembl tables")
     if genes_by_canonical_id:
@@ -88,8 +170,7 @@ def build_transcripts(
     transc_file: TextIO,
     mane_info: dict[str, dict[str, str]],
     genome_build: GenomeBuild,
-    *,
-    canonical_transcripts: CanonicalTranscripts | None = None,
+    canonical_transcripts: set[CanonicalTranscript],
 ) -> Iterable[TranscriptRecord]:
     """Build transcript records from the GTF and the parsed annotation lookups."""
     annotated_mane_transc: dict[str, list[TranscriptRecord]] = defaultdict(list)
@@ -110,12 +191,13 @@ def build_transcripts(
                 selected_mane: dict[str, str] = mane_info.get(transcript_id, {})
 
                 is_canonical = genome_build == GenomeBuild.HG38 and transc.is_canonical
-                if not is_canonical and canonical_transcripts is not None:
-                    is_canonical = (
-                        transc.attribs.get("gene_id", ""),
-                        transcript_id,
-                        transc.attribs.get("transcript_version", ""),
-                    ) in canonical_transcripts
+                if not is_canonical:
+                    transcript_key = CanonicalTranscript(
+                        gene_id=transc.attribs.get("gene_id", ""),
+                        transcript_id=transcript_id,
+                        transcript_version=transc.attribs.get("transcript_version", ""),
+                    )
+                    is_canonical = transcript_key in canonical_transcripts
                 if not selected_mane and is_canonical:
                     selected_mane = {"mane_status": ENSEMBL_CANONICAL}
 

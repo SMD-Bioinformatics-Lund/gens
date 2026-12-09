@@ -29,6 +29,7 @@ from gens.db.collections import (
 )
 from gens.load.chromosomes import build_chromosomes_obj, get_assembly_info
 from gens.load.transcripts import (
+    CanonicalTranscript,
     build_transcripts,
     parse_ensembl_canonical,
     parse_mane_transc,
@@ -414,8 +415,8 @@ def transcripts(
     if bool(gene_table) != bool(transcript_table):
         raise click.UsageError("Supply --gene-table and --transcript-table together")
 
-    canonical = None
-    mane_info = {}
+    canonical: set[CanonicalTranscript] = set()
+    mane_info: dict[str, dict[str, str]] = {}
     try:
         if gene_table and transcript_table:
             with open_text_or_gzip(gene_table, "latin-1") as genes, open_text_or_gzip(
@@ -426,9 +427,7 @@ def transcripts(
             with open_text_or_gzip(mane) as mane_fh:
                 mane_info = parse_mane_transc(mane_fh)
         with open_text_or_gzip(file) as gtf:
-            records = build_transcripts(
-                gtf, mane_info, genome_build, canonical_transcripts=canonical
-            )
+            records = build_transcripts(gtf, mane_info, genome_build, canonical)
         db = cli_db.get_cli_db([TRANSCRIPTS_COLLECTION])
         create_transcripts(records, db, replace_build=genome_build if replace else None)
     except ValueError as exc:
