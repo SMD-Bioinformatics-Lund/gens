@@ -7,6 +7,7 @@ from typing import Any
 import click
 import mongomock
 import pytest
+from click.testing import CliRunner
 
 from gens.crud.samples import update_sample
 from gens.db.collections import (
@@ -178,10 +179,12 @@ def test_delete_sample_metadata_cli_filters_by_id(
     assert doc["meta"][0]["id"] == "meta2"
 
 
-def test_load_sample_cli_with_string_genome_build_fails(
+@pytest.mark.parametrize("with_meta", [False, True])
+def test_duplicate_sample_load_exits_nonzero(
     cli_load: ModuleType,
     tmp_path: Path,
     db: mongomock.Database,
+    with_meta: bool,
 ):
     baf_file = write_sample_track(tmp_path / "baf.gz")
     cov_file = write_sample_track(tmp_path / "cov.gz")
@@ -207,17 +210,14 @@ def test_load_sample_cli_with_string_genome_build_fails(
     assert rec is not None
     assert rec["genome_build"] == 38
 
-    cli_load.sample.callback(
-        sample_id="sample1",
-        genome_build="38",
-        baf=baf_file,
-        coverage=cov_file,
-        case_id="case1",
-        meta_files=[meta_file],
-        sample_type="relative",
-        sex="F",
-    )
+    args = ["-i", "sample1", "-n", "case1", "-b", "38", "--sex", "F"]
+    args.extend(["-a", str(baf_file), "-c", str(cov_file), "-t", "relative"])
+    if with_meta:
+        args.extend(["--meta", str(meta_file)])
+    result = CliRunner().invoke(cli_load.sample, args)
 
+    assert result.exit_code == 1
+    assert 'Sample "sample1" already exists' in result.output
     assert sample_coll.count_documents({}) == 1
     rec = sample_coll.find_one({"sample_id": "sample1", "case_id": "case1"})
     assert rec is not None
@@ -679,6 +679,37 @@ def test_load_case_cli_rejects_top_level_annotations(
 
     with pytest.raises(click.UsageError, match="annotations"):
         cli_load.case.callback(config_file=config_path)
+
+
+def test_update_sample_requires_force_to_replace_metadata(
+    cli_load: ModuleType, cli_update: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    track = write_sample_track(tmp_path / "track.gz")
+    meta = tmp_path / "meta.tsv"
+    meta.write_text("type\tvalue\nA\t1\n")
+    runner = CliRunner()
+    identity = ["-n", "demo", "-i", "first", "-b", "38"]
+    files = ["-a", str(track), "-c", str(track), "--meta", str(meta)]
+    result = runner.invoke(cli_load.sample, [*identity, *files, "--sex", "M"])
+    assert result.exit_code == 0
+    original = db[SAMPLES_COLLECTION].find_one()
+    meta.write_text("type\tvalue\nA\t2\n")
+
+    args = [*identity, "--meta", str(meta), "--sex", "F"]
+    result = runner.invoke(cli_update.sample, args)
+
+    assert result.exit_code == 1
+    assert 'Metadata file "meta.tsv" already exists' in result.output
+    assert "Use --force to replace it." in result.output
+    assert db[SAMPLES_COLLECTION].find_one() == original
+
+    result = runner.invoke(cli_update.sample, [*args, "--force"])
+
+    assert result.exit_code == 0
+    updated = db[SAMPLES_COLLECTION].find_one()
+    assert updated is not None
+    assert updated["sex"] == "F"
+    assert updated["meta"][0]["data"][0]["value"] == "2"
 
 
 def test_update_sample_updates_document(
