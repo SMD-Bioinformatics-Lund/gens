@@ -5,15 +5,32 @@ This project adheres to [Semantic Versioning](http://semver.org/)
 
 About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
-## 4.6.3
+## 4.7.0
 
 ### Added
+
+- Add `gens load case --update` to allow loading into an existing case. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Add `gens load case --update --force` to overwrite matching samples and replace all their metadata with the files listed in the YAML. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Load sample annotation tracks from TSV files with `--tsv` or `format: tsv` in case YAML. This means that sample annotations can be loaded with comments similarly to regular annotation tracks. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
 
 ### Changed
 
 ### Fixed
 
 - Reject chromosome-size files that declare a conflicting assembly. Scout variant requests now require the `genome_build` query parameter and return HTTP 409 when the Scout case uses a different build. [#767](https://github.com/SMD-Bioinformatics-Lund/gens/pull/767)
+- Use the selected main sample consistently in the overview and multi-chromosome coverage and sample annotation tracks. [#765](https://github.com/SMD-Bioinformatics-Lund/gens/pull/765)
+- Keep delayed responses from an earlier view from overwriting the current track data. [#768](https://github.com/SMD-Bioinformatics-Lund/gens/pull/768)
+- Normalize chromosome names in global and sample annotation TSVs (for example, `chr1` becomes `1`), use grey for blank or `.` colors, and skip empty comments. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
+- Reject repeated sample IDs in case YAML before loading any samples. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- List existing samples skipped during a case update and exit with status `0` if the update succeeds. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Clear previous sample annotation tracks when overwriting a sample and load any replacement tracks listed in the case YAML. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Reject sample annotation files with no intervals before overwriting a track, and avoid leaving empty tracks when a first load fails validation. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
+- Include phased alternate genotypes in Scout variant tracks. Before phased genotypes were silently dropped. [#758](https://github.com/SMD-Bioinformatics-Lund/gens/pull/758)
+- Fix an issue where the add sample picker froze the application when updating aliases. It cleared all thousands of entries and rebuilt them. Now it checks if the actual underlying samples have changed and only clears it and rebuilds if it has. [#759](https://github.com/SMD-Bioinformatics-Lund/gens/pull/759)
+- Show all available annotation tracks in the track picker. Previously it used the select component's max 20 default, potentially hiding tracks if having many. [#760](https://github.com/SMD-Bioinformatics-Lund/gens/pull/760)
+- Keep the ideogram position marker visible when zoomed far in. [#761](https://github.com/SMD-Bioinformatics-Lund/gens/pull/761)
+- Exit with status `1` when `gens load sample` encounters a duplicate. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Exit with status `1` when `gens update sample` would replace a metadata file with the same filename unless `--force` is set. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 
 ## 4.6.2
 

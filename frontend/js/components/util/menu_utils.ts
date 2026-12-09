@@ -5,7 +5,7 @@ const style = STYLE.menu;
 
 export function getAHref(label: string, href: string): HTMLAnchorElement {
   const a = document.createElement("a");
-  a.innerHTML = label;
+  a.textContent = label;
   a.href = href;
   a.target = "_blank";
   a.rel = "noopener";
