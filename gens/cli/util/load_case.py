@@ -1,3 +1,4 @@
+from collections import Counter
 from pathlib import Path
 from typing import Literal
 
@@ -58,5 +59,15 @@ def load_case_config(config_file: Path) -> CaseLoadConfig:
 
     if len(case_config.samples) == 0:
         raise click.UsageError("Case YAML must define at least one sample")
+
+    sample_counts = Counter(sample.sample_id for sample in case_config.samples)
+    duplicates = [
+        repr(sample_id) for sample_id, count in sample_counts.items() if count > 1
+    ]
+    if duplicates:
+        raise click.UsageError(
+            f"Case YAML repeats sample IDs {', '.join(duplicates)}. "
+            "List each sample ID only once."
+        )
 
     return case_config

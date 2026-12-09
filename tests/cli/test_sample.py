@@ -7,6 +7,7 @@ from typing import Any
 import click
 import mongomock
 import pytest
+from click.testing import CliRunner
 
 from gens.crud.samples import update_sample
 from gens.db.collections import (
@@ -588,6 +589,109 @@ def test_load_case_cli_from_yaml(
     assert [comment["comment"] for comment in review_record["comments"]] == [
         "Review pending"
     ]
+
+
+@pytest.mark.parametrize("options", [[], ["--update"]])
+def test_case_load_rejects_repeated_yaml_sample_ids_before_loading(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path, options: list[str]
+) -> None:
+    write_sample_track(tmp_path / "track.gz")
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - {sample_id: first, baf: track.gz, coverage: track.gz}\n"
+        "  - {sample_id: second, baf: track.gz, coverage: track.gz}\n"
+        "  - {sample_id: first, baf: missing.gz, coverage: track.gz}\n"
+        "  - {sample_id: second, baf: track.gz, coverage: track.gz}\n"
+    )
+
+    result = CliRunner().invoke(cli_load.case, [*options, str(manifest)])
+
+    assert result.exit_code == 2
+    assert "Case YAML repeats sample IDs 'first', 'second'" in result.output
+    assert db[SAMPLES_COLLECTION].count_documents({}) == 0
+
+
+def test_case_load_requires_update_for_existing_case(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    write_sample_track(tmp_path / "track.gz")
+    manifest = tmp_path / "case.yml"
+    case_header = "case_id: demo\ngenome_build: 38\nsamples:\n"
+    manifest.write_text(
+        case_header + "  - {sample_id: original, baf: track.gz, coverage: track.gz}\n"
+    )
+    runner = CliRunner()
+    result = runner.invoke(cli_load.case, [str(manifest)])
+    assert result.exit_code == 0
+    samples = db[SAMPLES_COLLECTION]
+    original = samples.find_one()
+    assert original is not None
+
+    manifest.write_text(
+        case_header + "  - {sample_id: new, baf: track.gz, coverage: track.gz}\n"
+    )
+    result = runner.invoke(cli_load.case, [str(manifest)])
+
+    assert result.exit_code == 1
+    assert 'Case "demo" already exists' in result.output
+    assert "Use --update to load into this case" in result.output
+    assert list(samples.find()) == [original]
+
+    result = runner.invoke(cli_load.case, ["--update", str(manifest)])
+
+    assert result.exit_code == 0
+    assert set(samples.distinct("sample_id")) == {"original", "new"}
+    assert samples.find_one({"sample_id": "original"}) == original
+
+
+def test_case_load_skips_existing_sample_and_continues(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    track = write_sample_track(tmp_path / "track.gz")
+    meta = tmp_path / "meta.tsv"
+    meta.write_text("type\tvalue\nA\t1\n")
+    runner = CliRunner()
+    identity = ["-n", "demo", "-i", "first", "-b", "38"]
+    files = ["-a", str(track), "-c", str(track), "--meta", str(meta)]
+    result = runner.invoke(cli_load.sample, [*identity, *files])
+    assert result.exit_code == 0
+    samples = db[SAMPLES_COLLECTION]
+    original = samples.find_one({"sample_id": "first"})
+    meta.write_text("type\tvalue\nA\t2\n")
+
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - sample_id: first\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    meta_files: [meta.tsv]\n"
+        "    sample_annotations: [{name: skipped, file: missing.bed}]\n"
+        "  - {sample_id: last, baf: track.gz, coverage: track.gz}\n"
+    )
+
+    result = runner.invoke(cli_load.case, ["--update", str(manifest)])
+
+    assert result.exit_code == 0
+    assert "Skipped existing sample(s): first" in result.output
+    assert (
+        "1 sample(s), 0 meta file reference(s), and 0 sample annotation track(s)"
+        in result.output
+    )
+    assert set(samples.distinct("sample_id")) == {"first", "last"}
+    assert samples.find_one({"sample_id": "first"}) == original
+    loaded = list(samples.find())
+
+    result = runner.invoke(cli_load.case, ["--update", str(manifest)])
+
+    assert result.exit_code == 0
+    assert "Skipped existing sample(s): first, last" in result.output
+    assert (
+        "0 sample(s), 0 meta file reference(s), and 0 sample annotation track(s)"
+        in result.output
+    )
+    assert list(samples.find()) == loaded
 
 
 def test_load_case_cli_from_yaml_without_display_case_id(
