@@ -61,6 +61,8 @@ gens load sample \
 
 Loaded samples are organized by case and genome build. For example, you can compose a trio case by loading three samples under the same case ID and build.
 
+If the sample already exists for that case and genome build, `gens load sample` exits with status `1`.
+
 If you want a display label that differs from the internal case ID, add `--display-case-id`.
 
 Add `--force` to overwrite an existing sample. A forced overwrite replaces all metadata with the files you pass using `--meta` and clears all sample annotation tracks. If you omit `--meta`, the overwritten sample has no metadata.
@@ -83,8 +85,8 @@ gens update sample \
 Notes:
 
 * `--sample-id`, `--case-id`, and `--genome-build` identify the sample to update.
-* `--meta` replaces existing metadata with the same file name on that sample.
-* Without `--force`, Gens asks for confirmation before overwriting existing metadata.
+* `--meta` adds a new metadata file. Use `--force` to replace an entry with the same filename. Other metadata entries stay attached to the sample.
+* If the filename already exists and you omit `--force`, Gens exits with status `1` before saving any changes.
 * Repeat the command with a different `--meta` file to update multiple metadata files.
 
 ### Loading a full case

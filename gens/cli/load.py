@@ -136,13 +136,12 @@ def sample(
         sex=sex,
         force=force,
     )
-    if was_added:
-        click.secho("Finished adding a new sample to database ✔", fg="green")
-    else:
-        click.secho(
-            "Failed to add sample ✘",
-            fg="red",
+    if not was_added:
+        raise click.ClickException(
+            f'Sample "{sample_id}" already exists in case "{case_id}" '
+            f"(build {genome_build})."
         )
+    click.secho("Finished adding a new sample to database ✔", fg="green")
 
 
 @load.command("case")

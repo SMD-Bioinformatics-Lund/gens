@@ -28,6 +28,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 - Fix an issue where the add sample picker froze the application when updating aliases. It cleared all thousands of entries and rebuilt them. Now it checks if the actual underlying samples have changed and only clears it and rebuilds if it has. [#759](https://github.com/SMD-Bioinformatics-Lund/gens/pull/759)
 - Show all available annotation tracks in the track picker. Previously it used the select component's max 20 default, potentially hiding tracks if having many. [#760](https://github.com/SMD-Bioinformatics-Lund/gens/pull/760)
 - Keep the ideogram position marker visible when zoomed far in. [#761](https://github.com/SMD-Bioinformatics-Lund/gens/pull/761)
+- Exit with status `1` when `gens load sample` encounters a duplicate. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Exit with status `1` when `gens update sample` would replace a metadata file with the same filename unless `--force` is set. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 
 ## 4.6.2
 
