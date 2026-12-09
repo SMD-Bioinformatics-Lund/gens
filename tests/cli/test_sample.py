@@ -710,6 +710,7 @@ def test_case_load_skips_existing_sample_and_continues(
 def test_case_load_can_retry_after_fixing_an_annotation_file(
     cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
 ) -> None:
+    """A failed annotation file leaves its sample available to load on retry."""
     write_sample_track(tmp_path / "track.gz")
     (tmp_path / "track.bed").write_text("1\t10\t20\tregion\t0\t+\t.\t.\trgb(0,0,255)\n")
     annotation = tmp_path / "review.tsv"
@@ -752,6 +753,7 @@ def test_case_load_can_retry_after_fixing_an_annotation_file(
 def test_case_load_force_replaces_metadata_and_annotations(
     cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
 ) -> None:
+    """Forced case loads replace the full metadata and annotation lists."""
     write_sample_track(tmp_path / "track.gz")
     replacement_track = write_sample_track(tmp_path / "replacement.gz")
     replaced_meta = tmp_path / "replaced.tsv"
@@ -844,6 +846,7 @@ def test_case_load_force_replaces_metadata_and_annotations(
 def test_case_load_force_validates_annotations_before_overwriting_sample(
     cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
 ) -> None:
+    """A bad replacement file leaves the existing sample and tracks intact."""
     write_sample_track(tmp_path / "track.gz")
     (tmp_path / "track.bed").write_text("1\t10\t20\told\t0\t+\t.\t.\trgb(0,0,255)\n")
     (tmp_path / "empty.tsv").write_text("chromosome\tstart\tend\tname\n")

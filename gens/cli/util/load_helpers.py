@@ -132,6 +132,11 @@ def parse_sample_annotation_track(
     name: str,
     is_tsv: bool,
 ) -> tuple[SampleAnnotationTrack, list[SampleAnnotationRecord]]:
+    """Read a BED or TSV file and return the track details and parsed intervals.
+
+    Assign a new track ID to the intervals and raise a Click error for an empty
+    track. The caller can finish parsing all tracks before writing to the database.
+    """
     track = SampleAnnotationTrack(
         sample_id=sample_id,
         case_id=case_id,
@@ -173,6 +178,12 @@ def save_sample_annotation_track(
     *,
     force: bool,
 ) -> None:
+    """Save parsed intervals to a new or existing sample annotation track.
+
+    When the track name matches within the sample, case, and genome build, keep
+    the existing track ID and replace its intervals. Prompt before replacing
+    intervals unless force is set.
+    """
     existing = get_sample_annotation_track(
         genome_build=track.genome_build,
         db=db,
