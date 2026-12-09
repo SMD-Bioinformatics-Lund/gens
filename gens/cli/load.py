@@ -206,6 +206,7 @@ def case(config_file: Path) -> None:
                 file=resolved_sample_annot_file,
                 name=sample_annot.name,
                 force=False,
+                is_tsv=sample_annot.format == "tsv",
             )
             total_sample_annotations += 1
             click.secho(
@@ -243,6 +244,7 @@ def case(config_file: Path) -> None:
 )
 @click.option("--file", required=True, type=click.Path(exists=True, path_type=Path))
 @click.option("--name", required=True, help="Name of the annotation track")
+@click.option("--tsv", "is_tsv", is_flag=True, help="Read the annotation file as TSV")
 @click.option(
     "--force",
     is_flag=True,
@@ -255,6 +257,7 @@ def sample_annotation(
     file: Path,
     name: str,
     force: bool,
+    is_tsv: bool = False,
 ) -> None:
     """Load a sample annotation into Gens database."""
     load_sample_annotation_data(
@@ -264,6 +267,7 @@ def sample_annotation(
         file=file,
         name=name,
         force=force,
+        is_tsv=is_tsv,
     )
     click.secho("Finished loading sample annotations ✔", fg="green")
 

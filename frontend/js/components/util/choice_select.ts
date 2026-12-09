@@ -124,7 +124,7 @@ export class ChoiceSelect extends ShadowBaseElement {
         removeItemButton: isMultipleMode,
         itemSelectText: "",
         shouldSort: false,
-        renderChoiceLimit: 20,
+        renderChoiceLimit: this.hasAttribute("show-all-choices") ? -1 : 20,
         searchResultLimit: 50,
       });
 
@@ -145,6 +145,11 @@ export class ChoiceSelect extends ShadowBaseElement {
     this.choiceElement.clearChoices();
     this.choiceElement.clearStore();
     this.choiceElement.setChoices(values);
+  }
+
+  clearSelection() {
+    this.choiceElement.removeActiveItems();
+    this.selectElement.selectedIndex = -1;
   }
 
   getValues(): EventChoice[] {

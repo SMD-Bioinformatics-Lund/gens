@@ -9,11 +9,22 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Added
 
+- Load sample annotation tracks from TSV files with `--tsv` or `format: tsv` in case YAML. This means that sample annotations can be loaded with comments similarly to regular annotation tracks. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
+
 ### Changed
 
 ### Fixed
 
 - Exit with a nonzero status on duplicate sample loads or cancelled metadata overwrites. Case loads still add new samples and report which duplicates were skipped. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Normalize chromosome names in global and sample annotation TSVs (for example, `chr1` becomes `1`), use grey for blank or `.` colors, and skip empty comments. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
+
+### Fixed
+
+- Reject sample annotation files with no intervals before overwriting a track, and avoid leaving empty tracks when a first load fails validation. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
+- Include phased alternate genotypes in Scout variant tracks. Before phased genotypes were silently dropped. [#758](https://github.com/SMD-Bioinformatics-Lund/gens/pull/758)
+- Fix an issue where the add sample picker froze the application when updating aliases. It cleared all thousands of entries and rebuilt them. Now it checks if the actual underlying samples have changed and only clears it and rebuilds if it has. [#759](https://github.com/SMD-Bioinformatics-Lund/gens/pull/759)
+- Show all available annotation tracks in the track picker. Previously it used the select component's max 20 default, potentially hiding tracks if having many. [#760](https://github.com/SMD-Bioinformatics-Lund/gens/pull/760)
+- Keep the ideogram position marker visible when zoomed far in. [#761](https://github.com/SMD-Bioinformatics-Lund/gens/pull/761)
 
 ## 4.6.2
 
