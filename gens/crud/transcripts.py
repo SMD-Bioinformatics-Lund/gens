@@ -1,9 +1,11 @@
 """Transcript related CRUD functions."""
 
 import logging
-from typing import Any, Iterable
+from itertools import islice
+from typing import Any, Callable, Iterable, Iterator
 
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 
 from gens.crud.annotations import register_data_update
 from gens.db.collections import TRANSCRIPTS_COLLECTION
@@ -132,10 +134,55 @@ def get_simplified_transcripts_by_gene_symbol(
     return return_transcripts
 
 
-def create_transcripts(transcripts: Iterable[TranscriptRecord], db: Database[Any]):
-    """Insert many transcripts in the database."""
+def create_transcripts(
+    transcripts: Iterable[TranscriptRecord],
+    db: Database[Any],
+    genome_build: GenomeBuild,
+    *,
+    confirm_replace: Callable[[], bool] | None = None,
+) -> None:
+    """Reload the selected build's transcript reference.
 
-    db.get_collection(TRANSCRIPTS_COLLECTION).insert_many(
-        [tr.model_dump() for tr in transcripts]
-    )
-    register_data_update(db, TRANSCRIPTS_COLLECTION)
+    The confirmation callback runs under the import lock before deleting
+    existing transcripts. A missing callback means replacement is preapproved.
+    """
+    incoming = list(transcripts)
+    if not incoming:
+        raise ValueError("The GTF contains no loadable transcripts")
+    if any(record.genome_build != genome_build for record in incoming):
+        raise ValueError("Transcript assembly differs from the build being replaced")
+
+    live = db.get_collection(TRANSCRIPTS_COLLECTION)
+    lock = db.get_collection(f"{live.name}_loading")
+    # Keep concurrent imports from interleaving with a reload.
+    lock_id = "transcript-import"
+    try:
+        lock.insert_one({"_id": lock_id})
+    except DuplicateKeyError as exc:
+        raise ValueError(
+            f"A transcript import already owns the {lock.name} collection"
+        ) from exc
+
+    try:
+        build_filter = {"genome_build": genome_build}
+        if (
+            confirm_replace is not None
+            and live.find_one(build_filter, {"_id": 1}) is not None
+            and not confirm_replace()
+        ):
+            raise ValueError(f"GRCh{genome_build.value} transcript replacement cancelled")
+
+        live.delete_many(build_filter)
+        try:
+            documents: Iterator[dict[str, Any]] = (
+                record.model_dump() for record in incoming
+            )
+            while batch := list(islice(documents, 1000)):
+                live.insert_many(batch)
+            register_data_update(db, TRANSCRIPTS_COLLECTION)
+        except (Exception, KeyboardInterrupt):
+            # Clear any partial reload while this import still holds the lock.
+            live.delete_many(build_filter)
+            raise
+    finally:
+        lock.drop()

@@ -16,6 +16,123 @@ from gens.models.genomic import GenomeBuild
 
 LOG = logging.getLogger(__name__)
 
+_ENSEMBL_GENE_COLUMNS = (
+    "gene_id",
+    "biotype",
+    "analysis_id",
+    "seq_region_id",
+    "seq_region_start",
+    "seq_region_end",
+    "seq_region_strand",
+    "display_xref_id",
+    "source",
+    "description",
+    "is_current",
+    "canonical_transcript_id",
+    "stable_id",
+    "version",
+    "created_date",
+    "modified_date",
+)
+
+_ENSEMBL_TRANSCRIPT_COLUMNS = (
+    "transcript_id",
+    "gene_id",
+    "analysis_id",
+    "seq_region_id",
+    "seq_region_start",
+    "seq_region_end",
+    "seq_region_strand",
+    "display_xref_id",
+    "source",
+    "biotype",
+    "description",
+    "is_current",
+    "canonical_translation_id",
+    "stable_id",
+    "version",
+    "created_date",
+    "modified_date",
+)
+
+
+@dataclass(frozen=True)
+class CanonicalTranscript:
+    """Stable Ensembl identifiers used to match a canonical transcript in the GTF."""
+
+    gene_id: str
+    transcript_id: str
+    transcript_version: str
+
+
+def _read_ensembl_core_rows(
+    table: Iterable[str], columns: tuple[str, ...], table_name: str
+) -> Generator[dict[str, str], None, None]:
+    r"""Read named fields from a headerless, tab-separated Ensembl core table.
+
+    The supplied columns name the fields in dump order. Each row must have
+    one value per column, and all values are returned as strings.
+
+    >>> columns = ("gene_id", "description")
+    >>> list(_read_ensembl_core_rows(["42\tExample gene"], columns, "gene"))
+    [{'gene_id': '42', 'description': 'Example gene'}]
+    """
+    expected_count = len(columns)
+    for fields in csv.reader(table, delimiter="\t", quoting=csv.QUOTE_NONE):
+        field_count = len(fields)
+        if field_count != expected_count:
+            raise ValueError(
+                f"Invalid Ensembl core {table_name} table row. "
+                f"Expected {expected_count} columns, found {field_count}."
+            )
+        yield dict(zip(columns, fields))
+
+
+def parse_ensembl_canonical(
+    gene_table: Iterable[str], transcript_table: Iterable[str]
+) -> set[CanonicalTranscript]:
+    """Parse canonical transcripts from a matching pair of Ensembl dumps of gene and transcripts tables."""
+    genes_by_canonical_id: dict[str, tuple[str, str]] = {}
+    for gene_row in _read_ensembl_core_rows(gene_table, _ENSEMBL_GENE_COLUMNS, "gene"):
+        canonical_id = gene_row["canonical_transcript_id"]
+        # A MySQL NULL (\N) or a zero ID means there is no canonical transcript.
+        if canonical_id not in (r"\N", "0"):
+            genes_by_canonical_id[canonical_id] = (
+                gene_row["gene_id"],
+                gene_row["stable_id"],
+            )
+
+    canonical: set[CanonicalTranscript] = set()
+    for transcript_row in _read_ensembl_core_rows(
+        transcript_table, _ENSEMBL_TRANSCRIPT_COLUMNS, "transcript"
+    ):
+        transcript_id = transcript_row["transcript_id"]
+        gene = genes_by_canonical_id.pop(transcript_id, None)
+        if gene is None:
+            continue
+        canonical_gene_id, gene_stable_id = gene
+        transcript_gene_id = transcript_row["gene_id"]
+        if transcript_gene_id != canonical_gene_id:
+            raise ValueError(
+                f"Ensembl gene {canonical_gene_id} lists transcript {transcript_id} "
+                f"as canonical. The transcript table assigns it to gene {transcript_gene_id}."
+            )
+        canonical.add(
+            CanonicalTranscript(
+                gene_id=gene_stable_id,
+                transcript_id=transcript_row["stable_id"],
+                transcript_version=transcript_row["version"],
+            )
+        )
+    if not canonical:
+        raise ValueError("No canonical transcripts matched between the Ensembl tables")
+    if genes_by_canonical_id:
+        raise ValueError(
+            "Canonical transcript IDs from the gene table are missing in the transcript table"
+        )
+    LOG.info("%s Ensembl canonical transcript IDs loaded", len(canonical))
+    return canonical
+
 
 @dataclass
 class GTFEntry:
@@ -47,13 +164,12 @@ class TranscriptEntry(TypedDict):
 
 # FIXME: Reduce complexity to satisfy flake8 warnings
 def build_transcripts(
-    transc_file: TextIO, mane_file: TextIO, genome_build: GenomeBuild
+    transc_file: TextIO,
+    mane_info: dict[str, dict[str, str]],
+    genome_build: GenomeBuild,
+    canonical_transcripts: set[CanonicalTranscript],
 ) -> Iterable[TranscriptRecord]:
-    """Build transcript object from transcript and mane file."""
-    mane_info = parse_mane_transc(mane_file)
-
-    LOG.info("%s MANE entries loaded", len(mane_info))
-
+    """Build transcript records from the GTF and the parsed annotation lookups."""
     annotated_mane_transc: dict[str, list[TranscriptRecord]] = defaultdict(list)
     transc_index: dict[str, TranscriptRecord] = {}
     n_lines = _count_file_len(transc_file)
@@ -63,16 +179,24 @@ def build_transcripts(
 
         skipped_no_gene_name = 0
 
-        for transc in _parse_transcript_gtf(progressbar):
+        for transc in _parse_transcript_gtf(progressbar, genome_build):
             transcript_id = transc.attribs.get("transcript_id")
             if not transcript_id:
                 raise ValueError(f"Expected an ID, found: {transcript_id}")
 
             if transc.feature == "transcript":
-                selected_mane: dict[str, str] = mane_info.get(transcript_id, {})
+                selection_info: dict[str, str] = mane_info.get(transcript_id, {})
 
-                if not selected_mane and transc.is_canonical:
-                    selected_mane = {"mane_status": ENSEMBL_CANONICAL}
+                is_canonical = genome_build == GenomeBuild.HG38 and transc.is_canonical
+                if not is_canonical:
+                    transcript_key = CanonicalTranscript(
+                        gene_id=transc.attribs.get("gene_id", ""),
+                        transcript_id=transcript_id,
+                        transcript_version=transc.attribs.get("transcript_version", ""),
+                    )
+                    is_canonical = transcript_key in canonical_transcripts
+                if not selection_info and is_canonical:
+                    selection_info = {"selection_status": ENSEMBL_CANONICAL}
 
                 if transc.attribs.get("gene_name") is None:
                     skipped_no_gene_name += 1
@@ -80,7 +204,7 @@ def build_transcripts(
 
                 try:
                     transcript_entry = make_transcript_entry(
-                        transcript_id, selected_mane, transc, genome_build
+                        transcript_id, selection_info, transc, genome_build
                     )
                 except ValidationError as e:
                     LOG.warning(
@@ -128,10 +252,7 @@ def build_transcripts(
 
 def make_transcript_entry(
     transcript_id: str,
-    selected_mane: dict[
-        str,
-        str,
-    ],
+    selection_info: dict[str, str],
     transc: GTFEntry,
     genome_build: GenomeBuild,
 ) -> TranscriptRecord:
@@ -146,26 +267,30 @@ def make_transcript_entry(
             "strand": transc.strand,
             "transcript_id": transcript_id,
             "transcript_biotype": transc.attribs["transcript_biotype"],
-            "mane": selected_mane.get("mane_status"),
-            "hgnc_id": selected_mane.get("hgnc_id"),
-            "refseq_id": selected_mane.get("refseq_id"),
+            "mane": selection_info.get("selection_status"),
+            "hgnc_id": selection_info.get("hgnc_id"),
+            "refseq_id": selection_info.get("refseq_id"),
             "features": [],
         }
     )
 
 
 def parse_mane_transc(mane_file: Iterable[str]) -> dict[str, dict[str, str]]:
-    """Parse mane tranascript file and index on ensemble id."""
+    """Index the MANE summary by Ensembl transcript ID."""
     mane_info: dict[str, dict[str, str]] = {}
     LOG.info("parsing mane transcripts")
     creader = csv.DictReader(mane_file, delimiter="\t")
+    required_columns = {"Ensembl_nuc", "HGNC_ID", "RefSeq_nuc", "MANE_status"}
+    if not required_columns.issubset(creader.fieldnames or []):
+        raise ValueError("Invalid MANE summary header")
     for row in creader:
         ensemble_nuc = row["Ensembl_nuc"].split(".")[0]
         mane_info[ensemble_nuc] = {
             "hgnc_id": row["HGNC_ID"].replace("HGNC:", ""),
             "refseq_id": row["RefSeq_nuc"],
-            "mane_status": row["MANE_status"],
+            "selection_status": row["MANE_status"],
         }
+    LOG.info("%s MANE entries loaded", len(mane_info))
     return mane_info
 
 
@@ -204,7 +329,7 @@ def _count_file_len(file: TextIO) -> int:
 
 
 def _parse_transcript_gtf(
-    transc_file: Iterable[str], delimiter: str = "\t"
+    transc_file: Iterable[str], genome_build: GenomeBuild, delimiter: str = "\t"
 ) -> Generator[GTFEntry, None, None]:
     """Parse transcripts."""
     col_names = [
@@ -223,7 +348,14 @@ def _parse_transcript_gtf(
     LOG.debug("parsing transcripts")
     cfile = csv.DictReader(transc_file, col_names, delimiter=delimiter)
     for row_fields in cfile:
-        if row_fields["seqname"].startswith("#") or row_fields["seqname"] is None:
+        seqname = row_fields["seqname"] or ""
+        if seqname.startswith(("#!genome-build ", "#!genome-version ")):
+            assembly = seqname.split()[1].split(".")[0]
+            if assembly != f"GRCh{genome_build.value}":
+                raise ValueError(
+                    f"Expected GRCh{genome_build.value} GTF, found {assembly}"
+                )
+        if not seqname or seqname.startswith("#"):
             continue
 
         if row_fields["feature"] not in target_features:
@@ -233,7 +365,6 @@ def _parse_transcript_gtf(
 
         is_canonical = 'tag "Ensembl_canonical"' in row_fields["attribute"]
 
-        seqname = row_fields["seqname"]
         start = int(row_fields["start"])
         end = int(row_fields["end"])
         feature = row_fields["feature"]

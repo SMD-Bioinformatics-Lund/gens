@@ -134,19 +134,20 @@ $ gens load annotations --file /dump/annotation_tracks --genome-build 38
 First, download / copy into the `dump` folder:
 
 ```
-# ~60MB
-wget https://ftp.ensembl.org/pub/release-115/gtf/homo_sapiens/Homo_sapiens.GRCh38.115.gtf.gz
-wget https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.4/MANE.GRCh38.v1.4.summary.txt.gz
+# ~140 MB
+wget https://ftp.ensembl.org/pub/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh38.116.gtf.gz
+wget https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.5/MANE.GRCh38.v1.5.summary.txt.gz
 ```
 
 Then load them into Gens:
 
 ```
-gens load transcripts \
-    --file /dump/Homo_sapiens.GRCh38.115.gtf.gz \
-    --mane /dump/MANE.GRCh38.v1.4.summary.txt.gz \
-    -b 38
+gens load transcripts -b 38 \
+    --file /dump/Homo_sapiens.GRCh38.116.gtf.gz \
+    --mane /dump/MANE.GRCh38.v1.5.summary.txt.gz
 ```
+
+- [ ] For an hg19 installation, load the [GRCh37 reference files](admin_guide/load_gens_data.md#grch37-hg19) and verify that the default Genes track shows RUNX1 on chromosome 21.
 
 - [ ] Load the HG002 sample
 
@@ -423,10 +424,10 @@ gens load annotations --file /access/annotation_tracks/ --genome-build 38
 On host (check the versions)
 
 ```
-curl --output ./Homo_sapiens.GRCh38.115.gtf.gz https://ftp.ensembl.org/pub/release-115/gtf/homo_sapiens/Homo_sapiens.GRCh38.115.gtf.gz
-curl --output ./MANE.GRCh38.v1.4.summary.txt.gz https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.4/MANE.GRCh38.v1.4.summary.txt.gz
-docker cp Homo_sapiens.GRCh38.115.gtf.gz <container ID>:/tmp
-docker cp MANE.GRCh38.v1.4.summary.txt.gz <container ID>:/tmp
+curl --output ./Homo_sapiens.GRCh38.116.gtf.gz https://ftp.ensembl.org/pub/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh38.116.gtf.gz
+curl --output ./MANE.GRCh38.v1.5.summary.txt.gz https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.5/MANE.GRCh38.v1.5.summary.txt.gz
+docker cp Homo_sapiens.GRCh38.116.gtf.gz <container ID>:/tmp
+docker cp MANE.GRCh38.v1.5.summary.txt.gz <container ID>:/tmp
 ```
 
 In container (this can take 5+ minutes).
@@ -435,7 +436,7 @@ Note: This can lead to high memory usage. Run it from a normal terminal and moni
 If issues persist here, consider batching inserts.
 
 ```
-gens load transcripts --file /tmp/Homo_sapiens.GRCh38.115.gtf.gz --mane /tmp/MANE.GRCh38.v1.4.summary.txt.gz -b 38
+gens load transcripts -b 38 --file /tmp/Homo_sapiens.GRCh38.116.gtf.gz --mane /tmp/MANE.GRCh38.v1.5.summary.txt.gz --replace
 ```
 
 ## UI
