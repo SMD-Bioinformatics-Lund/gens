@@ -91,13 +91,17 @@ export class ChromosomeView extends ShadowBaseElement {
     await this.loadSampleTracks(session.getMainSample());
   }
 
-  private async loadSampleTracks(sample: Sample): Promise<boolean> {
-    const loadId = ++this.sampleLoadId;
-    this.sampleKey = getSampleKey(sample);
+  private clearTracks(): void {
     for (const { container } of this.tracks) {
       container.remove();
     }
     this.tracks = [];
+  }
+
+  private async loadSampleTracks(sample: Sample): Promise<boolean> {
+    const loadId = ++this.sampleLoadId;
+    this.sampleKey = getSampleKey(sample);
+    this.clearTracks();
 
     const sampleAnnots = await this.dataSource.getSampleAnnotSources(sample);
     if (loadId !== this.sampleLoadId) {
@@ -230,6 +234,8 @@ export class ChromosomeView extends ShadowBaseElement {
     );
     this.sampleLabel.textContent = `${sampleLabel} (${mainSample.sampleType || NO_SAMPLE_TYPE_DEFAULT}, case: ${caseLabel})`;
 
+    // Rebuild the tracks when the selected sample changes. If a newer load
+    // takes over while this one awaits annotations, let it handle the redraw.
     if (this.sampleKey !== getSampleKey(mainSample)) {
       if (!(await this.loadSampleTracks(mainSample))) {
         return;

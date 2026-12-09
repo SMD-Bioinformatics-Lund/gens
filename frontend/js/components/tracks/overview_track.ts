@@ -109,6 +109,8 @@ export class OverviewTrack extends CanvasTrack {
     if (dataChanged) {
       const renderSeq = ++this.renderSeq;
       const data = await this.getRenderData();
+      // A newer fetch advances this.renderSeq. The selected sample can also
+      // change before another fetch starts, so check its key as well.
       if (renderSeq !== this.renderSeq || sampleKey !== this.getSampleKey()) {
         return;
       }
