@@ -63,6 +63,8 @@ Loaded samples are organized by case and genome build. For example, you can comp
 
 If you want a display label that differs from the internal case ID, add `--display-case-id`.
 
+Overwriting a sample with `gens load sample --force` clears its existing sample annotation tracks.
+
 ### Updating an existing sample
 
 Use `gens update sample` to update sample fields after loading (for example sample type, sex, BAF/coverage paths, or metadata).
@@ -82,7 +84,7 @@ Notes:
 
 * `--sample-id`, `--case-id`, and `--genome-build` identify the sample to update.
 * `--meta` adds a new metadata file or replaces the entry with the same file name on that sample. Other metadata files are preserved.
-* Without `--force`, Gens asks for confirmation before replacing an entry. Declining cancels the entire update.
+* If the filename already exists, Gens rejects the entire update unless you pass `--force`.
 * Repeat the command with a different `--meta` file to update multiple metadata files.
 
 ### Loading a full case
@@ -91,11 +93,11 @@ Alternatively, you can load a full case from a Gens YAML file.
 
 List each sample ID only once. Gens rejects repeated IDs before loading any samples.
 If the internal `case_id` already exists, Gens requires `gens load case --update example_case.yaml` before loading any samples into that case.
-With `--update`, Gens loads new samples, skips samples already loaded for that case and genome build, and reports any skipped samples with a nonzero exit status.
+With `--update`, Gens loads new samples and lists any samples it skips because they are already loaded for that case and genome build. Skips are a successful outcome, including when every sample already exists.
 
 Use `gens load case --update --force example_case.yaml` to overwrite existing sample fields from the YAML. Omitted optional fields such as `sex` and `sample_type` take their YAML defaults.
 The files in `meta_files` replace all existing metadata for that sample. Omitting `meta_files` or setting it to an empty list clears all metadata for the overwritten sample.
-Replacing an existing sample annotation track still requires confirmation.
+The tracks in `sample_annotations` replace all existing sample annotation tracks for that sample. Omitting `sample_annotations` or setting it to an empty list clears all sample annotation tracks for the overwritten sample.
 
 Example (only `case_id`, `genome_build` and samples `sample_id`, `baf` and `coverage` are mandatory):
 

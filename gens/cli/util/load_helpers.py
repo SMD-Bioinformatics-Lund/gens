@@ -85,7 +85,10 @@ def load_sample_data(
         )
         if overwritten or annotation_tracks:
             delete_sample_annotation_tracks_for_sample(
-                genome_build=genome_build, db=db, sample_id=sample_id, case_id=case_id
+                genome_build=sample_obj.genome_build,
+                db=db,
+                sample_id=sample_id,
+                case_id=case_id,
             )
         for track, annotations in annotation_tracks:
             create_sample_annotation_track(track, db, track_id=annotations[0].track_id)

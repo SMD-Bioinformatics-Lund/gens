@@ -109,7 +109,7 @@ def load() -> None:
 @click.option(
     "--force",
     is_flag=True,
-    help="Overwrite the existing sample and clear its annotation tracks.",
+    help="Overwrite the sample and its metadata, and clear its annotation tracks.",
 )
 def sample(
     sample_id: str,
@@ -164,7 +164,7 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
             )
 
     base_dir = config_file.parent
-    duplicate_samples: list[str] = []
+    skipped_samples: list[str] = []
     total_meta_file_refs = 0
     total_sample_annotations = 0
 
@@ -181,7 +181,9 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
         replacement_tracks = []
         if force:
             sample_annotations = list(
-                {annotation.name: annotation for annotation in sample_annotations}.values()
+                {
+                    annotation.name: annotation for annotation in sample_annotations
+                }.values()
             )
             replacement_tracks = [
                 parse_sample_annotation_track(
@@ -189,7 +191,9 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
                     case_id=case_config.case_id,
                     genome_build=case_config.genome_build,
                     file=resolve_existing_path(
-                        annotation.file, base_dir, f'Sample annotation file for "{annotation.name}"'
+                        annotation.file,
+                        base_dir,
+                        f'Sample annotation file for "{annotation.name}"',
                     ),
                     name=annotation.name,
                     is_tsv=annotation.format == "tsv",
@@ -218,7 +222,7 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
             annotation_tracks=replacement_tracks,
         )
         if not was_loaded:
-            duplicate_samples.append(sample_config.sample_id)
+            skipped_samples.append(sample_config.sample_id)
             continue
 
         total_meta_file_refs += len(sample_meta_file_paths)
@@ -255,15 +259,17 @@ def case(config_file: Path, force: bool = False, update: bool = False) -> None:
             )
 
     summary = (
-        f"{len(case_config.samples) - len(duplicate_samples)} sample(s), "
+        f"{len(case_config.samples) - len(skipped_samples)} sample(s), "
         f"{total_meta_file_refs} meta file reference(s), and "
         f"{total_sample_annotations} sample annotation track(s)"
     )
-    if duplicate_samples:
-        raise click.ClickException(
-            f'Loaded {summary} for case "{case_config.case_id}". '
-            f'Duplicate sample(s): {", ".join(duplicate_samples)}'
-        )
+    if skipped_samples:
+        skipped = f'Skipped existing sample(s): {", ".join(skipped_samples)}'
+        if not update:
+            raise click.ClickException(
+                f'Loaded {summary} for case "{case_config.case_id}". {skipped}'
+            )
+        click.echo(skipped)
     click.secho(
         f'Finished loading case "{case_config.case_id}" with {summary}', fg="green"
     )
