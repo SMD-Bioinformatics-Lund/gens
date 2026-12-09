@@ -2,7 +2,6 @@
 
 import gzip
 import logging
-from contextlib import nullcontext
 from os import getenv
 from pathlib import Path
 from typing import TextIO
@@ -29,7 +28,11 @@ from gens.db.collections import (
     TRANSCRIPTS_COLLECTION,
 )
 from gens.load.chromosomes import build_chromosomes_obj, get_assembly_info
-from gens.load.transcripts import build_transcripts, parse_ensembl_canonical
+from gens.load.transcripts import (
+    build_transcripts,
+    parse_ensembl_canonical,
+    parse_mane_transc,
+)
 from gens.models.genomic import GenomeBuild
 from gens.models.sample import SampleSex
 
@@ -372,12 +375,20 @@ def annotations(
 @click.option(
     "--gene-table",
     type=click.Path(exists=True, dir_okay=False),
-    help="Ensembl core gene.txt or gene.txt.gz. Required for GRCh37, optional for GRCh38.",
+    help=(
+        "Ensembl core gene table (gene.txt or gene.txt.gz) listing each gene's "
+        "canonical transcript. Supply both tables from the same release as the GTF. "
+        "Both are required for GRCh37 and optional for GRCh38."
+    ),
 )
 @click.option(
     "--transcript-table",
     type=click.Path(exists=True, dir_okay=False),
-    help="Ensembl core transcript.txt or transcript.txt.gz. Use together with --gene-table.",
+    help=(
+        "Ensembl core transcript table (transcript.txt or transcript.txt.gz). "
+        "Use with --gene-table to match canonical transcripts to the GTF by "
+        "stable transcript ID and version."
+    ),
 )
 @click.option(
     "--replace", is_flag=True, help="Replace the existing transcripts for this build."
@@ -404,17 +415,19 @@ def transcripts(
         raise click.UsageError("Supply --gene-table and --transcript-table together")
 
     canonical = None
+    mane_info = {}
     try:
         if gene_table and transcript_table:
             with open_text_or_gzip(gene_table, "latin-1") as genes, open_text_or_gzip(
                 transcript_table, "latin-1"
             ) as core_transcripts:
                 canonical = parse_ensembl_canonical(genes, core_transcripts)
-        with open_text_or_gzip(file) as gtf, (
-            open_text_or_gzip(mane) if mane else nullcontext()
-        ) as mane_fh:
+        if mane:
+            with open_text_or_gzip(mane) as mane_fh:
+                mane_info = parse_mane_transc(mane_fh)
+        with open_text_or_gzip(file) as gtf:
             records = build_transcripts(
-                gtf, mane_fh, genome_build, canonical_transcripts=canonical
+                gtf, mane_info, genome_build, canonical_transcripts=canonical
             )
         db = cli_db.get_cli_db([TRANSCRIPTS_COLLECTION])
         create_transcripts(records, db, replace_build=genome_build if replace else None)

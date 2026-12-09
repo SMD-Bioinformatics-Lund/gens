@@ -86,14 +86,12 @@ class TranscriptEntry(TypedDict):
 # FIXME: Reduce complexity to satisfy flake8 warnings
 def build_transcripts(
     transc_file: TextIO,
-    mane_file: TextIO | None,
+    mane_info: dict[str, dict[str, str]],
     genome_build: GenomeBuild,
     *,
     canonical_transcripts: CanonicalTranscripts | None = None,
 ) -> Iterable[TranscriptRecord]:
-    """Build transcript records from the GTF and the selection for its assembly."""
-    mane_info = parse_mane_transc(mane_file) if mane_file is not None else {}
-
+    """Build transcript records from the GTF and the parsed annotation lookups."""
     annotated_mane_transc: dict[str, list[TranscriptRecord]] = defaultdict(list)
     transc_index: dict[str, TranscriptRecord] = {}
     n_lines = _count_file_len(transc_file)
