@@ -36,25 +36,8 @@ export abstract class DataTrack extends CanvasTrack {
 
   private colorBands: RenderBand[] = [];
   private labelBox: HoverBox | null;
-  private renderSeq = 0;
-  private isLoading = false;
-
-  private readonly fetchData = debounce(async (request: number) => {
-    let data: BandTrackData | DotTrackData;
-    try {
-      this.renderLoading();
-      data = await this.getRenderData();
-    } finally {
-      if (request === this.renderSeq) {
-        this.isLoading = false;
-      }
-    }
-
-    if (request === this.renderSeq) {
-      this.renderData = data;
-      this.draw(data);
-    }
-  }, DEBOUNCE_DELAY);
+  private pendingRequest: symbol | null = null;
+  private fetchData?: ReturnType<typeof debounce>;
 
   protected getRenderData: (() => Promise<BandTrackData | DotTrackData>) | null;
   protected getXRange: () => Rng;
@@ -221,29 +204,53 @@ export abstract class DataTrack extends CanvasTrack {
   }
 
   async render(renderSettings: RenderSettings) {
-    if (this.updateHidden()) {
+    const isHidden = this.updateHidden();
+    if (isHidden) {
       if (renderSettings.reloadData) {
-        ++this.renderSeq;
-        this.fetchData.cancel();
+        this.pendingRequest = null;
+        this.fetchData?.cancel();
         this.renderData = null;
-        this.isLoading = false;
       }
       return;
     }
 
-    if (
-      this.getRenderData != null &&
+    // Reuse the timer across renders to combine rapid reload requests.
+    this.fetchData ??= debounce(
+      async (request: symbol) => {
+        try {
+          this.renderLoading();
+          const data = await this.getRenderData();
+          if (request !== this.pendingRequest) {
+            return;
+          }
+          this.renderData = data;
+        } finally {
+          if (request === this.pendingRequest) {
+            this.pendingRequest = null;
+          }
+        }
+        this.draw(this.renderData);
+      },
+      DEBOUNCE_DELAY,
+      { leading: false, trailing: true },
+    );
+
+    const shouldFetchData =
       (renderSettings.reloadData ||
-        (this.renderData == null && !this.isLoading))
-    ) {
-      const request = ++this.renderSeq;
+        (this.renderData == null && this.pendingRequest == null)) &&
+      this.getRenderData != null;
+
+    if (shouldFetchData) {
+      // Symbol() will always create a unique value
+      // Used to verify that a request is still current when it arrives
+      const request = Symbol();
+      this.pendingRequest = request;
       this.renderData = null;
-      this.isLoading = true;
       if (!renderSettings.positionOnly || renderSettings.chromosomeChange) {
         this.renderLoading();
       }
       this.fetchData(request);
-    } else if (!this.isLoading) {
+    } else if (this.pendingRequest == null) {
       this.draw(this.renderData);
     }
   }
