@@ -13,7 +13,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
-- Match reference transcripts by identity and keep distinct transcripts separate when displaying gene tracks. [#769](https://github.com/SMD-Bioinformatics-Lund/gens/pull/769)
+- Match reference transcripts by identity and keep distinct transcripts separate in gene tracks. On hg38, label MANE Select and MANE Plus Clinical transcripts when both are available for a gene. [#769](https://github.com/SMD-Bioinformatics-Lund/gens/pull/769)
 
 ## 4.6.2
 

@@ -13,7 +13,7 @@ The default tracks are:
 
 * B allele frequency (BAF).
 * Log2 coverage ratio (cov). Dots outside the Y-range are rendered in red at the min/max y-value.
-* Gene track showing MANE transcripts.
+* Genes track showing Ensembl canonical transcripts and, on hg38, MANE transcripts. Zoom in and expand the track to see MANE Select and MANE Plus Clinical on separate, labeled rows when both are available.
 * Chromosome ideogram (top). You can navigate the chromosome by clicking on any band.
 * The overview track (bottom) displaying BAF and cov for all chromosomes. You can navigate to any chromosome by clicking in this track.
 

@@ -77,6 +77,9 @@ export const IDB_CACHE = {
   transcriptsStore: "transcripts",
 };
 
+export const MANE_SELECT = "MANE Select";
+export const MANE_PLUS_CLINICAL = "MANE Plus Clinical";
+
 export const TRACK_IDS = {
   cov: "log2_cov",
   baf: "baf",
