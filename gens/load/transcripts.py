@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from gens.constants import ENSEMBL_CANONICAL
 from gens.models.annotation import ExonFeature, TranscriptRecord, UtrFeature
-from gens.models.genomic import GenomeBuild
+from gens.models.genomic import Chromosome, GenomeBuild
 
 LOG = logging.getLogger(__name__)
 
@@ -172,14 +172,20 @@ def build_transcripts(
     """Build transcript records from the GTF and the parsed annotation lookups."""
     annotated_mane_transc: dict[str, list[TranscriptRecord]] = defaultdict(list)
     transc_index: dict[str, TranscriptRecord] = {}
+    supported_chromosomes = set(Chromosome)
+    skipped_unsupported = 0
+    skipped_no_gene_name = 0
     n_lines = _count_file_len(transc_file)
     with click.progressbar(
         transc_file, length=n_lines, label="Processing transcripts"
     ) as progressbar:
 
-        skipped_no_gene_name = 0
-
         for transc in _parse_transcript_gtf(progressbar, genome_build):
+            if transc.seqname not in supported_chromosomes:
+                if transc.feature == "transcript":
+                    skipped_unsupported += 1
+                continue
+
             transcript_id = transc.attribs.get("transcript_id")
             if not transcript_id:
                 raise ValueError(f"Expected an ID, found: {transcript_id}")
@@ -242,10 +248,13 @@ def build_transcripts(
                     transcript_obj = transc_index[transcript_id]
                     transcript_obj.features.append(feature)
 
-    LOG.info(
-        "%s transcripts skipped due to missing gene symbol ('gene_name' in the loaded GTF)",
-        skipped_no_gene_name,
-    )
+    if skipped_unsupported:
+        LOG.info("Skipped %d transcripts on unsupported contigs", skipped_unsupported)
+    if skipped_no_gene_name:
+        LOG.info(
+            "Skipped %d transcripts without a gene symbol (gene_name)",
+            skipped_no_gene_name,
+        )
 
     flat_transcripts = chain.from_iterable(annotated_mane_transc.values())
     return flat_transcripts

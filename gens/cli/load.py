@@ -437,7 +437,7 @@ def transcripts(
         confirm_replace = partial(
             click.confirm, f"Replace the existing GRCh{genome_build.value} transcripts?"
         )
-        create_transcripts(
+        loaded_count = create_transcripts(
             records,
             db,
             genome_build,
@@ -445,7 +445,7 @@ def transcripts(
         )
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
-    click.secho("Finished loading transcripts ✔", fg="green")
+    click.secho(f"Finished loading {loaded_count} transcripts ✔", fg="green")
 
 
 @load.command()

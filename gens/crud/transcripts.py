@@ -8,7 +8,7 @@ from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from gens.crud.annotations import register_data_update
-from gens.db.collections import TRANSCRIPTS_COLLECTION
+from gens.db.collections import TRANSCRIPTS_COLLECTION, TRANSCRIPTS_LOADING_COLLECTION
 from gens.models.annotation import (
     ExonFeature,
     SimplifiedTranscriptInfo,
@@ -140,9 +140,10 @@ def create_transcripts(
     genome_build: GenomeBuild,
     *,
     confirm_replace: Callable[[], bool] | None = None,
-) -> None:
-    """Atomically replace one build's transcripts and retain the other builds.
+) -> int:
+    """Atomically replace one build's transcripts and return the number loaded.
 
+    Transcripts retained from other builds are excluded from the count.
     The confirmation callback runs under the import lock before staging.
     A missing callback means replacement is preapproved.
     """
@@ -153,7 +154,7 @@ def create_transcripts(
         raise ValueError("Transcript assembly differs from the build being replaced")
 
     live = db.get_collection(TRANSCRIPTS_COLLECTION)
-    stage = db.get_collection(f"{live.name}_loading")
+    stage = db.get_collection(TRANSCRIPTS_LOADING_COLLECTION)
     # Both builds share a collection, so only one import can stage a replacement.
     lock_id = "transcript-import"
     try:
@@ -190,3 +191,5 @@ def create_transcripts(
             ) from exc
     finally:
         stage.drop()
+
+    return len(incoming)

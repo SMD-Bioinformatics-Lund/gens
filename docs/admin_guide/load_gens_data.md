@@ -20,7 +20,9 @@ Optionally, you can provide a local JSON assembly file with `--file` instead of 
 
 ## Gene information
 
-`gens load transcripts` stores all supported transcripts in the GTF. Select the assembly with `-b` or `--genome-build`. The Genes and gene list tracks show Ensembl canonical transcripts on GRCh37 and MANE Select, MANE Plus Clinical and Ensembl canonical transcripts on GRCh38.
+`gens load transcripts` loads transcripts from chromosomes `1`–`22`, `X`, `Y` and `MT`. Each transcript must have a `gene_name` attribute in the GTF. 
+
+Select the assembly with `-b` or `--genome-build`. The Genes and gene list tracks show Ensembl canonical transcripts on GRCh37 and MANE Select, MANE Plus Clinical and Ensembl canonical transcripts on GRCh38.
 
 ### GRCh37 (hg19)
 
