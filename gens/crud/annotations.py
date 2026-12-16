@@ -180,8 +180,7 @@ def register_data_update(
     LOG.debug("Creating timestamp for %s", track_type)
     track: dict[str, str | None] = {"track": track_type, "name": name}
     collection = db.get_collection(UPDATES_COLLECTION)
-    collection.delete_many(track)  # remove old track
-    collection.insert_one({**track, "timestamp": get_timestamp()})
+    collection.replace_one(track, {**track, "timestamp": get_timestamp()}, upsert=True)
 
 
 def get_data_update_timestamp(

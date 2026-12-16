@@ -15,6 +15,9 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
+- Use build-specific transcript references and display Ensembl canonical transcripts on GRCh37 and MANE and Ensembl canonical transcripts on GRCh38. [#756](https://github.com/SMD-Bioinformatics-Lund/gens/pull/756)
+- Use `gens load transcripts --replace` to refresh an existing build without prompting. [#756](https://github.com/SMD-Bioinformatics-Lund/gens/pull/756)
+
 ### Fixed
 
 - Match reference transcripts by identity and keep distinct transcripts separate in gene tracks. On hg38, label MANE Select and MANE Plus Clinical transcripts when both are available for a gene. [#769](https://github.com/SMD-Bioinformatics-Lund/gens/pull/769)

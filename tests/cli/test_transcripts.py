@@ -1,17 +1,23 @@
 import gzip
+import logging
+from io import StringIO
 from pathlib import Path
 from typing import Any
 
 import mongomock
 import pytest
 from click.testing import CliRunner
+from pymongo.errors import OperationFailure
 
 from gens.constants import ENSEMBL_CANONICAL, MANE_PLUS_CLINICAL, MANE_SELECT
-from gens.db.collections import TRANSCRIPTS_COLLECTION
+from gens.crud.transcripts import create_transcripts
+from gens.db.collections import TRANSCRIPTS_COLLECTION, TRANSCRIPTS_LOADING_COLLECTION
+from gens.load.transcripts import CanonicalTranscript, build_transcripts
 from gens.models.genomic import GenomeBuild
 
 
 def _build_transcript():
+    """Build a minimal GRCh38 transcript for database tests."""
     from gens.models.annotation import TranscriptRecord
 
     return TranscriptRecord.model_validate(
@@ -32,11 +38,12 @@ def _build_transcript():
     )
 
 
-def test_load_transcripts_invokes_crud(
+def test_load_transcripts_confirms_replacement(
     cli_load: Any,
     tmp_path: Path,
     db: mongomock.Database,
 ):
+    """Load a new build directly and require approval to reload it."""
 
     gtf = tmp_path / "transcript.gtf"
     gtf_content = (
@@ -63,11 +70,10 @@ def test_load_transcripts_invokes_crud(
         "t1.1\tHGNC:1\trs1\tMANE Select\n"
     )
 
-    assert cli_load.transcripts.callback is not None
-
-    cli_load.transcripts.callback(
-        file=str(gtf), mane=str(mane), genome_build=GenomeBuild(38)
-    )
+    args = ["transcripts", "-b", "38", "--file", str(gtf), "--mane", str(mane)]
+    runner = CliRunner()
+    result = runner.invoke(cli_load.load, args)
+    assert result.exit_code == 0, result.output
 
     coll = db.get_collection(TRANSCRIPTS_COLLECTION)
 
@@ -80,32 +86,43 @@ def test_load_transcripts_invokes_crud(
     assert rec["refseq_id"] == "rs1"
     assert rec["mane"] == "MANE Select"
 
+    declined = runner.invoke(cli_load.load, args, input="n\n")
+    assert declined.exit_code == 1, declined.output
+    assert "Replace the existing GRCh38 transcripts?" in declined.output
+    assert "Finished loading" not in declined.output
+    assert list(coll.find()) == [rec]
 
-def test_create_transcripts_appends_directly(
-    monkeypatch: pytest.MonkeyPatch, db: mongomock.Database
-) -> None:
-
-    from gens.crud import transcripts as transcripts_mod
-
-    monkeypatch.setattr(transcripts_mod, "register_data_update", lambda db, col: None)
-
-    def reject_staged_append(*args, **kwargs):
-        pytest.fail("An append should write directly to the transcript collection")
-
-    monkeypatch.setattr(db.transcripts_loading, "insert_many", reject_staged_append)
-
-    coll = db.get_collection(TRANSCRIPTS_COLLECTION)
-
-    tr = _build_transcript()
-    transcripts_mod.create_transcripts([tr], db)
-
+    accepted = runner.invoke(cli_load.load, args, input="y\n")
+    assert accepted.exit_code == 0, accepted.output
     assert coll.count_documents({}) == 1
-    assert coll.find_one({"transcript_id": "t1"}) is not None
+    assert coll.find_one({"_id": rec["_id"]}) is None
 
 
-def _gtf_transcript(transcript_id, version="1", canonical_tag=False):
+def test_create_transcripts_publishes_all_batches(db: mongomock.Database) -> None:
+    """Replace one build across multiple batches and keep the other build's IDs."""
+    live = db.get_collection(TRANSCRIPTS_COLLECTION)
+    original = {"genome_build": 38, "transcript_id": "old"}
+    retained = {"genome_build": 37, "transcript_id": "other"}
+    live.insert_many([original, retained])
+    tr = _build_transcript()
+    incoming = (tr.model_copy(update={"transcript_id": str(i)}) for i in range(1001))
+
+    loaded_count = create_transcripts(incoming, db, GenomeBuild.HG38)
+
+    assert loaded_count == 1001
+    assert live.count_documents({}) == 1002
+    assert live.find_one({"genome_build": 37}) == retained
+    assert {doc["transcript_id"] for doc in live.find({"genome_build": 38})} == {
+        str(i) for i in range(1001)
+    }
+    assert db.updates.count_documents({"track": "transcripts"}) == 1
+    assert TRANSCRIPTS_LOADING_COLLECTION not in db.list_collection_names()
+
+
+def _gtf_transcript(transcript_id, version="1", canonical_tag=False, *, chrom="21"):
+    """Return one synthetic GTF transcript row with an optional Ensembl canonical tag."""
     line = (
-        "21\tensembl\ttranscript\t36160098\t36421641\t.\t-\t.\t"
+        f"{chrom}\tensembl\ttranscript\t36160098\t36421641\t.\t-\t.\t"
         'gene_id "ENSG00000159216"; gene_name "RUNX1"; '
         f'transcript_id "{transcript_id}"; transcript_version "{version}"; '
         'transcript_biotype "protein_coding";'
@@ -113,18 +130,22 @@ def _gtf_transcript(transcript_id, version="1", canonical_tag=False):
     return line + (' tag "Ensembl_canonical";\n' if canonical_tag else "\n")
 
 
-def _core_tables(tmp_path, build, canonical_transcripts):
+def _core_tables(tmp_path, canonical_transcripts):
+    """Write synthetic Ensembl core tables and return their CLI arguments.
+
+    Each (gene ID, transcript ID, version) tuple supplies a canonical transcript
+    for the linked rows in gene.txt.gz and transcript.txt under tmp_path.
+    """
     gene = tmp_path / "gene.txt.gz"
     transcript = tmp_path / "transcript.txt"
-    with gzip.open(gene, "wt", encoding="latin-1") as genes, transcript.open(
-        "w"
+    prefix = [""] * 10
+    with gzip.open(gene, "wt", encoding="utf-8") as genes, transcript.open(
+        "w", encoding="utf-8"
     ) as transcripts:
         for i, (gene_id, transcript_id, version) in enumerate(
             canonical_transcripts, start=1
         ):
             gene_pk, transcript_pk = str(i), str(i + 100)
-            # Release 87 has one additional column before the canonical ID.
-            prefix = [""] * (11 if build == 37 else 10)
             genes.write(
                 "\t".join([gene_pk, *prefix, transcript_pk, gene_id, "1", "", ""])
                 + "\n"
@@ -148,13 +169,16 @@ def _core_tables(tmp_path, build, canonical_transcripts):
 
 
 def test_grch37_replaces_only_its_build_with_ensembl_selection(cli_load, tmp_path, db):
+    """Match GRCh37 canonical IDs and versions while preserving GRCh38 records."""
     canonical = "ENST00000300305"
-    tables = _core_tables(tmp_path, 37, [("ENSG00000159216", canonical, "3")])
+    tables = _core_tables(tmp_path, [("ENSG00000159216", canonical, "3")])
     gtf = tmp_path / "reference.gtf"
     gtf.write_text(
         "#!genome-build GRCh37.p13\n"
         + _gtf_transcript(canonical, "3")
         + _gtf_transcript("alternative", canonical_tag=True)
+        + _gtf_transcript("unsupported", chrom="GL000201.1")
+        + _gtf_transcript("unnamed").replace('gene_name "RUNX1"; ', "")
     )
     args = [
         "transcripts",
@@ -173,6 +197,7 @@ def test_grch37_replaces_only_its_build_with_ensembl_selection(cli_load, tmp_pat
     runner = CliRunner()
     result = runner.invoke(cli_load.load, args)
     assert result.exit_code == 0, result.output
+    assert "Finished loading 2 transcripts" in result.output
     assert {r["transcript_id"]: r["mane"] for r in coll.find({"genome_build": 37})} == {
         canonical: ENSEMBL_CANONICAL,
         "alternative": None,
@@ -195,15 +220,14 @@ def test_grch37_replaces_only_its_build_with_ensembl_selection(cli_load, tmp_pat
     assert coll.find_one({"transcript_id": canonical}) is not None
 
 
-@pytest.mark.parametrize("with_tables", [False, True])
-def test_grch38_prioritizes_mane_and_uses_gtf_tags(cli_load, tmp_path, db, with_tables):
+def test_grch38_prioritizes_mane_and_uses_gtf_tags(cli_load, tmp_path, db):
+    """Use GRCh38 canonical tags only when MANE has no selection for a transcript."""
     gtf = tmp_path / "reference.gtf"
     gtf.write_text(
         "#!genome-build GRCh38.p14\n"
         + _gtf_transcript("select", canonical_tag=True)
         + _gtf_transcript("clinical")
         + _gtf_transcript("ensembl", canonical_tag=True)
-        + _gtf_transcript("table-only").replace("ENSG00000159216", "G2")
         + _gtf_transcript("alternative")
         + _gtf_transcript("older", version="2")
         + _gtf_transcript("older-canonical", version="2", canonical_tag=True)
@@ -219,12 +243,6 @@ def test_grch38_prioritizes_mane_and_uses_gtf_tags(cli_load, tmp_path, db, with_
         "unversioned\tHGNC:10471\tNM_5\tMANE Select\n"
     )
     args = ["transcripts", "--genome-build", "38", "--file", str(gtf), "-m", str(mane)]
-    if with_tables:
-        args += _core_tables(
-            tmp_path,
-            38,
-            [("ENSG00000159216", "select", "1"), ("G2", "table-only", "1")],
-        )
     result = CliRunner().invoke(cli_load.load, args)
     assert result.exit_code == 0, result.output
     assert {
@@ -233,13 +251,46 @@ def test_grch38_prioritizes_mane_and_uses_gtf_tags(cli_load, tmp_path, db, with_
         "select": MANE_SELECT,
         "clinical": MANE_PLUS_CLINICAL,
         "ensembl": ENSEMBL_CANONICAL,
-        "table-only": ENSEMBL_CANONICAL if with_tables else None,
         "alternative": None,
         "older": None,
         "older-canonical": ENSEMBL_CANONICAL,
         "unversioned": None,
     }
     assert db.transcripts.find_one({"transcript_id": "older"})["refseq_id"] is None
+
+
+def test_grch38_ignores_core_table_selections():
+    """Keep untagged GRCh38 transcripts unselected even if a core lookup is passed."""
+    gtf = StringIO(_gtf_transcript("untagged"))
+    canonical = {CanonicalTranscript("ENSG00000159216", "untagged", "1")}
+    (record,) = build_transcripts(gtf, {}, GenomeBuild.HG38, canonical)
+    assert record.mane is None
+
+
+@pytest.mark.parametrize("build", [GenomeBuild.HG37, GenomeBuild.HG38])
+def test_unsupported_contigs_are_summarized_once(build, caplog):
+    """Skip unsupported contigs and count only transcript rows in the summary."""
+    gtf = StringIO(
+        _gtf_transcript("supported")
+        + _gtf_transcript("first", chrom="GL000201.1")
+        + 'GL000201.1\tensembl\texon\t10\t20\t.\t-\t.\ttranscript_id "first"; exon_number "1";\n'
+        + _gtf_transcript("second", chrom="GL000231.1")
+        + _gtf_transcript("mitochondrial", chrom="MT")
+    )
+    with caplog.at_level(logging.INFO, logger="gens.load.transcripts"):
+        records = build_transcripts(gtf, {}, build, set())
+
+    assert [record.transcript_id for record in records] == [
+        "supported",
+        "mitochondrial",
+    ]
+    assert caplog.record_tuples == [
+        (
+            "gens.load.transcripts",
+            logging.INFO,
+            "Skipped 2 transcripts on unsupported contigs",
+        )
+    ]
 
 
 @pytest.mark.parametrize(
@@ -258,22 +309,32 @@ def test_grch38_prioritizes_mane_and_uses_gtf_tags(cli_load, tmp_path, db, with_
             "--mane is only supported for GRCh38",
         ),
         ("38", [], "GRCh38 requires --mane"),
-        ("38", ["--gene-table", "--transcript-table"], "GRCh38 requires --mane"),
+        (
+            "38",
+            ["--gene-table", "--transcript-table"],
+            "--gene-table and --transcript-table are only supported for GRCh37",
+        ),
         (
             "38",
             ["--mane", "--gene-table"],
-            "Supply --gene-table and --transcript-table together",
+            "--gene-table and --transcript-table are only supported for GRCh37",
         ),
         (
             "38",
             ["--mane", "--transcript-table"],
-            "Supply --gene-table and --transcript-table together",
+            "--gene-table and --transcript-table are only supported for GRCh37",
+        ),
+        (
+            "38",
+            ["--mane", "--gene-table", "--transcript-table"],
+            "--gene-table and --transcript-table are only supported for GRCh37",
         ),
     ],
 )
 def test_transcripts_requires_build_specific_inputs(
     cli_load, tmp_path, db, build, options, error
 ):
+    """Reject missing or incompatible annotation files before accessing MongoDB."""
     reference = tmp_path / "reference"
     reference.touch()
     args = ["transcripts", "-b", build, "-f", str(reference)]
@@ -286,6 +347,7 @@ def test_transcripts_requires_build_specific_inputs(
 
 
 def test_grch38_rejects_an_invalid_mane_header(cli_load, tmp_path, db):
+    """Reject a malformed MANE header before loading GRCh38 transcripts."""
     gtf = tmp_path / "input.gtf"
     gtf.write_text(_gtf_transcript("alternative"))
     mane = tmp_path / "mane.txt"
@@ -298,41 +360,76 @@ def test_grch38_rejects_an_invalid_mane_header(cli_load, tmp_path, db):
     assert db.list_collection_names() == []
 
 
-@pytest.mark.parametrize("replace", [False, True])
-def test_failed_insert_preserves_records_and_cache(db, monkeypatch, replace):
-    from gens.crud.transcripts import create_transcripts
-
+@pytest.mark.parametrize("failure", [RuntimeError, KeyboardInterrupt])
+def test_interrupted_replacement_preserves_records_and_cache(db, monkeypatch, failure):
+    """A partially written batch must leave both builds and their timestamp intact."""
     tr = _build_transcript()
-    create_transcripts([tr], db)
-    original = db.transcripts.find_one()
+    create_transcripts([tr], db, GenomeBuild.HG38)
+    db.transcripts.insert_one({"genome_build": 37, "transcript_id": "other"})
+    original = list(db.transcripts.find())
+    update = db.updates.find_one()
+    stage = db[TRANSCRIPTS_LOADING_COLLECTION]
+    insert_many = stage.insert_many
+
+    def interrupt_insert(documents):
+        """Interrupt staging after one write succeeds."""
+        insert_many(documents[:1])
+        raise failure("interrupted import")
+
+    monkeypatch.setattr(stage, "insert_many", interrupt_insert)
+    with pytest.raises(failure, match="interrupted import"):
+        create_transcripts([tr, tr], db, GenomeBuild.HG38)
+    assert list(db.transcripts.find()) == original
+    assert db.updates.find_one() == update
+    assert TRANSCRIPTS_LOADING_COLLECTION not in db.list_collection_names()
+
+
+def test_failed_publication_preserves_records_and_cache(db, monkeypatch):
+    """A failed final swap must leave the existing reference usable."""
+    create_transcripts([_build_transcript()], db, GenomeBuild.HG38)
+    original = list(db.transcripts.find())
     update = db.updates.find_one()
 
-    destination = db.transcripts_loading if replace else db.transcripts
-    insert_many = destination.insert_many
+    def fail_publish(pipeline):
+        """Simulate MongoDB rejecting the staged documents."""
+        assert pipeline[-1] == {"$out": TRANSCRIPTS_COLLECTION}
+        assert list(db.transcripts.find()) == original
+        assert db.updates.find_one() == update
+        raise OperationFailure("publication failed")
 
-    def fail_insert(documents):
-        insert_many(documents[:1])
-        if replace:
-            assert list(db.transcripts.find()) == [original]
-        raise RuntimeError("interrupted import")
-
-    monkeypatch.setattr(destination, "insert_many", fail_insert)
-    with pytest.raises(RuntimeError, match="interrupted import"):
-        create_transcripts(
-            [tr, tr], db, replace_build=GenomeBuild.HG38 if replace else None
-        )
-    assert list(db.transcripts.find()) == [original]
+    monkeypatch.setattr(db[TRANSCRIPTS_LOADING_COLLECTION], "aggregate", fail_publish)
+    with pytest.raises(OperationFailure, match="publication failed"):
+        create_transcripts([_build_transcript()], db, GenomeBuild.HG38)
+    assert list(db.transcripts.find()) == original
     assert db.updates.find_one() == update
-    assert "transcripts_loading" not in db.list_collection_names()
+    assert TRANSCRIPTS_LOADING_COLLECTION not in db.list_collection_names()
 
 
-@pytest.mark.parametrize("replace_build", [None, GenomeBuild.HG38])
-def test_concurrent_import_preserves_active_staging_collection(db, replace_build):
-    from gens.crud.transcripts import create_transcripts
+def test_cache_failure_keeps_complete_published_reference(db, monkeypatch):
+    """Report a cache error separately from a failed transcript replacement."""
+    tr = _build_transcript()
+    create_transcripts([tr], db, GenomeBuild.HG38)
+    update = db.updates.find_one()
 
+    def fail_update(*args, **kwargs):
+        """Reject the timestamp write after the collection swap."""
+        raise OperationFailure("cache update failed")
+
+    monkeypatch.setattr(db.updates, "replace_one", fail_update)
+    replacement = tr.model_copy(update={"transcript_id": "new"})
+    with pytest.raises(ValueError, match="transcripts were published"):
+        create_transcripts([replacement], db, GenomeBuild.HG38)
+    assert [doc["transcript_id"] for doc in db.transcripts.find()] == ["new"]
+    assert db.updates.find_one() == update
+    assert TRANSCRIPTS_LOADING_COLLECTION not in db.list_collection_names()
+
+
+def test_concurrent_import_preserves_active_lock(db):
+    """Leave the first importer's staging collection intact on lock contention."""
     active_import = {"_id": "transcript-import"}
-    db.transcripts_loading.insert_one(active_import)
+    stage = db[TRANSCRIPTS_LOADING_COLLECTION]
+    stage.insert_one(active_import)
     with pytest.raises(ValueError, match="A transcript import already owns"):
-        create_transcripts([_build_transcript()], db, replace_build=replace_build)
-    assert db.transcripts_loading.find_one() == active_import
+        create_transcripts([_build_transcript()], db, GenomeBuild.HG38)
+    assert stage.find_one() == active_import
     assert db.transcripts.count_documents({}) == 0

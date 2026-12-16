@@ -2,14 +2,13 @@
 
 import logging
 from itertools import chain, islice
-from typing import Any, Iterable, Iterator
+from typing import Any, Callable, Iterable
 
-from bson import ObjectId
 from pymongo.database import Database
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from gens.crud.annotations import register_data_update
-from gens.db.collections import TRANSCRIPTS_COLLECTION
+from gens.db.collections import TRANSCRIPTS_COLLECTION, TRANSCRIPTS_LOADING_COLLECTION
 from gens.models.annotation import (
     ExonFeature,
     SimplifiedTranscriptInfo,
@@ -138,21 +137,25 @@ def get_simplified_transcripts_by_gene_symbol(
 def create_transcripts(
     transcripts: Iterable[TranscriptRecord],
     db: Database[Any],
+    genome_build: GenomeBuild,
     *,
-    replace_build: GenomeBuild | None = None,
-) -> None:
-    """Append transcripts, or atomically replace the selected build."""
-    incoming = {ObjectId(): record for record in transcripts}
+    confirm_replace: Callable[[], bool] | None = None,
+) -> int:
+    """Atomically replace one build's transcripts and return the number loaded.
+
+    Transcripts retained from other builds are excluded from the count.
+    The confirmation callback runs under the import lock before staging.
+    A missing callback means replacement is preapproved.
+    """
+    incoming = list(transcripts)
     if not incoming:
         raise ValueError("The GTF contains no loadable transcripts")
-    if replace_build is not None and any(
-        record.genome_build != replace_build for record in incoming.values()
-    ):
+    if any(record.genome_build != genome_build for record in incoming):
         raise ValueError("Transcript assembly differs from the build being replaced")
 
     live = db.get_collection(TRANSCRIPTS_COLLECTION)
-    stage = db.get_collection(f"{live.name}_loading")
-    # A replacement swaps the shared collection, so it must exclude concurrent appends.
+    stage = db.get_collection(TRANSCRIPTS_LOADING_COLLECTION)
+    # Both builds share a collection, so only one import can stage a replacement.
     lock_id = "transcript-import"
     try:
         stage.insert_one({"_id": lock_id})
@@ -162,27 +165,31 @@ def create_transcripts(
         ) from exc
 
     try:
-        destination = live if replace_build is None else stage
-        documents: Iterator[dict[str, Any]] = (
-            {"_id": oid, **record.model_dump()} for oid, record in incoming.items()
-        )
-        if replace_build is not None:
-            documents = chain(
-                documents, live.find({"genome_build": {"$ne": replace_build}})
+        build_filter = {"genome_build": genome_build}
+        if (
+            confirm_replace is not None
+            and live.find_one(build_filter, {"_id": 1}) is not None
+            and not confirm_replace()
+        ):
+            raise ValueError(
+                f"GRCh{genome_build.value} transcript replacement cancelled"
             )
-        while batch := list(islice(documents, 1000)):
-            destination.insert_many(batch)
-        if replace_build is not None:
-            stage.aggregate(
-                [{"$match": {"_id": {"$ne": lock_id}}}, {"$out": live.name}]
-            )
-        register_data_update(db, TRANSCRIPTS_COLLECTION)
-    except (Exception, KeyboardInterrupt):
-        if replace_build is None:
-            # A failed append can have written part of the batch.
-            ids = iter(incoming)
-            while id_batch := list(islice(ids, 1000)):
-                live.delete_many({"_id": {"$in": id_batch}})
-        raise
+
+        with live.find({"genome_build": {"$ne": genome_build}}) as retained:
+            documents = chain((record.model_dump() for record in incoming), retained)
+            while batch := list(islice(documents, 1000)):
+                stage.insert_many(batch)
+
+        # $out copies the live indexes and only swaps collections on success.
+        stage.aggregate([{"$match": {"_id": {"$ne": lock_id}}}, {"$out": live.name}])
+        try:
+            register_data_update(db, TRANSCRIPTS_COLLECTION)
+        except PyMongoError as exc:
+            raise ValueError(
+                f"GRCh{genome_build.value} transcripts were published, "
+                "but the cache timestamp could not be updated"
+            ) from exc
     finally:
         stage.drop()
+
+    return len(incoming)
