@@ -1,4 +1,5 @@
 import {
+  HETEROZYGOUS_GENOTYPES,
   MANE_PLUS_CLINICAL,
   MANE_SELECT,
   STYLE,
@@ -274,8 +275,9 @@ export function parseVariants(variants: ApiSimplifiedVariant[]): RenderBand[] {
         ? VARIANT_COLORS[variant.sub_category]
         : VARIANT_COLORS.default;
 
-    const color =
-      variant.genotype == "0/1" ? hetHomColors.het : hetHomColors.hom;
+    const color = HETEROZYGOUS_GENOTYPES.has(variant.genotype)
+      ? hetHomColors.het
+      : hetHomColors.hom;
 
     return {
       id,

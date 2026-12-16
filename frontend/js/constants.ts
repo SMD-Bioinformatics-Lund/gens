@@ -1,6 +1,8 @@
 // Prefer using the raw constants
 // Component specific info goes into the STYLE constant
 
+export const HETEROZYGOUS_GENOTYPES = new Set(["0/1", "1/0", "0|1", "1|0"]);
+
 export const ZINDICES = {
   trackMarkers: 1000,
   sideMenu: 2000,

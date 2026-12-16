@@ -1,5 +1,6 @@
 import gzip
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -7,6 +8,7 @@ from typing import Any
 import click
 import mongomock
 import pytest
+from click.testing import CliRunner
 
 from gens.crud.samples import update_sample
 from gens.db.collections import (
@@ -178,10 +180,12 @@ def test_delete_sample_metadata_cli_filters_by_id(
     assert doc["meta"][0]["id"] == "meta2"
 
 
-def test_load_sample_cli_with_string_genome_build_fails(
+@pytest.mark.parametrize("with_meta", [False, True])
+def test_duplicate_sample_load_exits_nonzero(
     cli_load: ModuleType,
     tmp_path: Path,
     db: mongomock.Database,
+    with_meta: bool,
 ):
     baf_file = write_sample_track(tmp_path / "baf.gz")
     cov_file = write_sample_track(tmp_path / "cov.gz")
@@ -207,17 +211,14 @@ def test_load_sample_cli_with_string_genome_build_fails(
     assert rec is not None
     assert rec["genome_build"] == 38
 
-    cli_load.sample.callback(
-        sample_id="sample1",
-        genome_build="38",
-        baf=baf_file,
-        coverage=cov_file,
-        case_id="case1",
-        meta_files=[meta_file],
-        sample_type="relative",
-        sex="F",
-    )
+    args = ["-i", "sample1", "-n", "case1", "-b", "38", "--sex", "F"]
+    args.extend(["-a", str(baf_file), "-c", str(cov_file), "-t", "relative"])
+    if with_meta:
+        args.extend(["--meta", str(meta_file)])
+    result = CliRunner().invoke(cli_load.sample, args)
 
+    assert result.exit_code == 1
+    assert 'Sample "sample1" already exists' in result.output
     assert sample_coll.count_documents({}) == 1
     rec = sample_coll.find_one({"sample_id": "sample1", "case_id": "case1"})
     assert rec is not None
@@ -246,6 +247,16 @@ def test_load_sample_cli_force_overwrites_without_prompt(
         sample_type="proband",
         sex="M",
     )
+    annotation_file = tmp_path / "old.bed"
+    annotation_file.write_text("1\t10\t20\told\t0\t+\t.\t.\trgb(0,0,255)\n")
+    cli_load.sample_annotation.callback(
+        sample_id="sample1",
+        case_id="case1",
+        genome_build=GenomeBuild(38),
+        file=annotation_file,
+        name="old",
+        force=False,
+    )
 
     def _confirm_should_not_be_called(*args: Any, **kwargs: Any) -> bool:
         raise AssertionError("click.confirm should not be called when force=True")
@@ -272,6 +283,8 @@ def test_load_sample_cli_force_overwrites_without_prompt(
     assert rec is not None
     assert rec["sample_type"] == "relative"
     assert rec["sex"] == "F"
+    assert db[SAMPLE_ANNOTATION_TRACKS_COLLECTION].count_documents({}) == 0
+    assert db[SAMPLE_ANNOTATIONS_COLLECTION].count_documents({}) == 0
 
 
 def test_load_sample_cli_without_display_case_id(
@@ -495,6 +508,10 @@ def test_load_case_cli_from_yaml(
     (annots_dir / "child_events.bed").write_text(
         "1\t10\t20\tchild event\t0\t+\t.\t.\trgb(0,0,255)\n"
     )
+    (annots_dir / "child_review.tsv").write_text(
+        "chromosome\tstart\tstop\tname\tcomments\n"
+        "1\t10\t20\tchild event\tReview pending\n"
+    )
 
     config_path = tmp_path / "case.yml"
     config_path.write_text(
@@ -514,6 +531,9 @@ def test_load_case_cli_from_yaml(
             "    sample_annotations:\n"
             "      - file: annotations/child_events.bed\n"
             "        name: child-events\n"
+            "      - file: annotations/child_review.tsv\n"
+            "        name: child-review\n"
+            "        format: tsv\n"
             "  - sample_id: mother\n"
             "    baf: tracks/mother.baf.gz\n"
             "    coverage: tracks/mother.cov.gz\n"
@@ -566,14 +586,366 @@ def test_load_case_cli_from_yaml(
 
     sample_tracks = db.get_collection(SAMPLE_ANNOTATION_TRACKS_COLLECTION)
     sample_annots = db.get_collection(SAMPLE_ANNOTATIONS_COLLECTION)
-    assert sample_tracks.count_documents({}) == 1
-    assert sample_annots.count_documents({}) == 1
+    assert sample_tracks.count_documents({}) == 2
+    assert sample_annots.count_documents({}) == 2
 
-    sample_track_doc = sample_tracks.find_one({})
+    sample_track_doc = sample_tracks.find_one({"name": "child-events"})
     assert sample_track_doc is not None
     assert sample_track_doc["sample_id"] == "child"
     assert sample_track_doc["case_id"] == "case_trio"
-    assert sample_track_doc["name"] == "child-events"
+
+    review_track = sample_tracks.find_one({"name": "child-review"})
+    assert review_track is not None
+    review_record = sample_annots.find_one({"track_id": review_track["_id"]})
+    assert review_record is not None
+    assert [comment["comment"] for comment in review_record["comments"]] == [
+        "Review pending"
+    ]
+
+
+@pytest.mark.parametrize("options", [[], ["--update", "--force"]])
+def test_case_load_rejects_repeated_yaml_sample_ids_before_loading(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path, options: list[str]
+) -> None:
+    write_sample_track(tmp_path / "track.gz")
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - {sample_id: first, baf: track.gz, coverage: track.gz}\n"
+        "  - {sample_id: second, baf: track.gz, coverage: track.gz}\n"
+        "  - {sample_id: first, baf: missing.gz, coverage: track.gz}\n"
+        "  - {sample_id: second, baf: track.gz, coverage: track.gz}\n"
+    )
+
+    result = CliRunner().invoke(cli_load.case, [*options, str(manifest)])
+
+    assert result.exit_code == 2
+    assert "Case YAML repeats sample IDs 'first', 'second'" in result.output
+    assert db[SAMPLES_COLLECTION].count_documents({}) == 0
+
+
+@pytest.mark.parametrize("options", [[], ["--update", "--force"]])
+def test_case_load_rejects_repeated_annotation_names_before_loading(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path, options: list[str]
+) -> None:
+    """Reject duplicate track names in the manifest before saving any samples."""
+    write_sample_track(tmp_path / "track.gz")
+    (tmp_path / "review.bed").write_text(
+        "1\t10\t20\tregion\t0\t+\t.\t.\trgb(0,0,255)\n"
+    )
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - {sample_id: first, baf: track.gz, coverage: track.gz}\n"
+        "  - sample_id: second\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    sample_annotations:\n"
+        "      - {name: review, file: missing.bed}\n"
+        "      - {name: review, file: review.bed}\n"
+    )
+
+    result = CliRunner().invoke(cli_load.case, [*options, str(manifest)])
+
+    assert result.exit_code == 2
+    assert (
+        "Case YAML repeats annotation track names 'review' for sample 'second'"
+        in result.output
+    )
+    assert db[SAMPLES_COLLECTION].count_documents({}) == 0
+    assert db[SAMPLE_ANNOTATION_TRACKS_COLLECTION].count_documents({}) == 0
+
+
+@pytest.mark.parametrize("options", [[], ["--force"]])
+def test_case_load_requires_update_for_existing_case(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path, options: list[str]
+) -> None:
+    write_sample_track(tmp_path / "track.gz")
+    manifest = tmp_path / "case.yml"
+    case_header = "case_id: demo\ngenome_build: 38\nsamples:\n"
+    manifest.write_text(
+        case_header + "  - {sample_id: original, baf: track.gz, coverage: track.gz}\n"
+    )
+    runner = CliRunner()
+    result = runner.invoke(cli_load.case, [str(manifest)])
+    assert result.exit_code == 0
+    samples = db[SAMPLES_COLLECTION]
+    original = samples.find_one()
+    assert original is not None
+
+    manifest.write_text(
+        case_header + "  - {sample_id: new, baf: track.gz, coverage: track.gz}\n"
+    )
+    result = runner.invoke(cli_load.case, [*options, str(manifest)])
+
+    assert result.exit_code == 1
+    assert 'Case "demo" already exists' in result.output
+    assert "Use --update to load into this case" in result.output
+    assert list(samples.find()) == [original]
+
+    result = runner.invoke(cli_load.case, ["--update", str(manifest)])
+
+    assert result.exit_code == 0
+    assert set(samples.distinct("sample_id")) == {"original", "new"}
+    assert samples.find_one({"sample_id": "original"}) == original
+
+
+def test_case_load_skips_existing_sample_and_continues(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    track = write_sample_track(tmp_path / "track.gz")
+    meta = tmp_path / "meta.tsv"
+    meta.write_text("type\tvalue\nA\t1\n")
+    runner = CliRunner()
+    identity = ["-n", "demo", "-i", "first", "-b", "38"]
+    files = ["-a", str(track), "-c", str(track), "--meta", str(meta)]
+    result = runner.invoke(cli_load.sample, [*identity, *files])
+    assert result.exit_code == 0
+    samples = db[SAMPLES_COLLECTION]
+    original = samples.find_one({"sample_id": "first"})
+
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - sample_id: first\n"
+        "    baf: moved-baf.gz\n"
+        "    coverage: moved-coverage.gz\n"
+        "    meta_files: [moved-meta.tsv]\n"
+        "    sample_annotations: [{name: skipped, file: missing.bed}]\n"
+        "  - {sample_id: last, baf: track.gz, coverage: track.gz}\n"
+    )
+
+    result = runner.invoke(cli_load.case, ["--update", str(manifest)])
+
+    assert result.exit_code == 0
+    assert "Skipped existing sample(s): first" in result.output
+    assert (
+        "1 sample(s), 0 meta file reference(s), and 0 sample annotation track(s)"
+        in result.output
+    )
+    assert set(samples.distinct("sample_id")) == {"first", "last"}
+    assert samples.find_one({"sample_id": "first"}) == original
+    loaded = list(samples.find())
+
+    result = runner.invoke(cli_load.case, ["--update", str(manifest)])
+
+    assert result.exit_code == 0
+    assert "Skipped existing sample(s): first, last" in result.output
+    assert (
+        "0 sample(s), 0 meta file reference(s), and 0 sample annotation track(s)"
+        in result.output
+    )
+    assert list(samples.find()) == loaded
+
+
+def test_case_load_can_retry_after_fixing_an_annotation_file(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    """A failed annotation file leaves its sample available to load on retry."""
+    write_sample_track(tmp_path / "track.gz")
+    (tmp_path / "track.bed").write_text("1\t10\t20\tregion\t0\t+\t.\t.\trgb(0,0,255)\n")
+    annotation = tmp_path / "review.tsv"
+    header = "chromosome\tstart\tend\tname\n"
+    annotation.write_text(header)
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - {sample_id: first, baf: track.gz, coverage: track.gz}\n"
+        "  - sample_id: second\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    sample_annotations:\n"
+        "      - {name: regions, file: track.bed}\n"
+        "      - {name: review, file: review.tsv, format: tsv}\n"
+    )
+    runner = CliRunner()
+    result = runner.invoke(cli_load.case, [str(manifest)])
+
+    assert result.exit_code == 1
+    assert "The sample annotation file contains no intervals" in result.output
+    assert db[SAMPLES_COLLECTION].distinct("sample_id") == ["first"]
+    assert db[SAMPLE_ANNOTATION_TRACKS_COLLECTION].count_documents({}) == 0
+
+    annotation.write_text(header + "1\t30\t40\treview\n")
+    result = runner.invoke(cli_load.case, ["--update", str(manifest)])
+
+    assert result.exit_code == 0
+    assert "Skipped existing sample(s): first" in result.output
+    assert set(db[SAMPLES_COLLECTION].distinct("sample_id")) == {"first", "second"}
+    assert set(db[SAMPLE_ANNOTATION_TRACKS_COLLECTION].distinct("name")) == {
+        "regions",
+        "review",
+    }
+    assert (
+        db[SAMPLE_ANNOTATIONS_COLLECTION].count_documents({"sample_id": "second"}) == 2
+    )
+
+
+def test_case_load_force_replaces_metadata_and_annotations(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    """Forced case loads replace the full metadata and annotation lists."""
+    write_sample_track(tmp_path / "track.gz")
+    replacement_track = write_sample_track(tmp_path / "replacement.gz")
+    replaced_meta = tmp_path / "replaced.tsv"
+    replaced_meta.write_text("type\tvalue\nA\t1\n")
+    (tmp_path / "old.tsv").write_text("type\tvalue\nB\t2\n")
+    (tmp_path / "old.bed").write_text("1\t10\t20\told\t0\t+\t.\t.\trgb(0,0,255)\n")
+    replacement_annotation = tmp_path / "replacement.tsv"
+    replacement_annotation.write_text(
+        "chromosome\tstart\tend\tname\n1\t30\t40\treplacement\n"
+    )
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - sample_id: first\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    sex: M\n"
+        "    meta_files: [replaced.tsv, old.tsv]\n"
+        "    sample_annotations: [{name: review, file: old.bed}, {name: omitted, file: old.bed}]\n"
+        "  - sample_id: second\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    meta_files: [old.tsv]\n"
+        "    sample_annotations: [{name: old, file: old.bed}]\n"
+    )
+    runner = CliRunner()
+    result = runner.invoke(cli_load.case, [str(manifest)])
+    assert result.exit_code == 0
+    samples = db[SAMPLES_COLLECTION]
+    samples.update_one(
+        {"sample_id": "first"},
+        {"$set": {"created_at": datetime(2020, 1, 1, tzinfo=timezone.utc)}},
+    )
+    original_first = samples.find_one({"sample_id": "first"})
+    original_second = samples.find_one({"sample_id": "second"})
+    assert original_first is not None
+    assert original_second is not None and original_second["meta"]
+
+    replaced_meta.write_text("type\tvalue\nA\t3\n")
+    (tmp_path / "new.tsv").write_text("type\tvalue\nC\t4\n")
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - sample_id: first\n"
+        "    baf: replacement.gz\n"
+        "    coverage: replacement.gz\n"
+        "    sex: F\n"
+        "    meta_files: [replaced.tsv, new.tsv]\n"
+        "    sample_annotations: [{name: review, file: replacement.tsv, format: tsv}]\n"
+        "  - {sample_id: second, baf: replacement.gz, coverage: replacement.gz}\n"
+        "  - {sample_id: third, baf: replacement.gz, coverage: replacement.gz}\n"
+    )
+
+    result = runner.invoke(cli_load.case, ["--update", "--force", str(manifest)])
+
+    assert result.exit_code == 0, result.output
+    assert (
+        "3 sample(s), 2 meta file reference(s), and 1 sample annotation track(s)"
+        in result.output
+    )
+    assert set(samples.distinct("sample_id")) == {"first", "second", "third"}
+    first = samples.find_one({"sample_id": "first"})
+    second = samples.find_one({"sample_id": "second"})
+    third = samples.find_one({"sample_id": "third"})
+    assert first is not None and second is not None and third is not None
+    assert first["_id"] == original_first["_id"]
+    assert first["created_at"] > original_first["created_at"]
+    assert first["sex"] == "F"
+    assert first["baf_file"] == str(replacement_track)
+    assert first["coverage_file"] == str(replacement_track)
+    assert [
+        (entry["file_name"], entry["data"][0]["value"]) for entry in first["meta"]
+    ] == [
+        ("replaced.tsv", "3"),
+        ("new.tsv", "4"),
+    ]
+    assert second["baf_file"] == str(replacement_track)
+    assert second["meta"] == []
+    assert third["meta"] == []
+    tracks = list(db[SAMPLE_ANNOTATION_TRACKS_COLLECTION].find())
+    assert [(track["sample_id"], track["name"]) for track in tracks] == [
+        ("first", "review")
+    ]
+    annotations = list(db[SAMPLE_ANNOTATIONS_COLLECTION].find())
+    assert len(annotations) == 1
+    assert annotations[0]["track_id"] == tracks[0]["_id"]
+    assert annotations[0]["name"] == "replacement"
+    assert annotations[0]["start"] == 31
+
+
+def test_case_load_force_preserves_unrelated_tracks_for_new_sample(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    """Keep legacy preloaded tracks when a forced load inserts a new sample."""
+    write_sample_track(tmp_path / "track.gz")
+    (tmp_path / "review.bed").write_text(
+        "1\t10\t20\tregion\t0\t+\t.\t.\trgb(0,0,255)\n"
+    )
+    tracks = db[SAMPLE_ANNOTATION_TRACKS_COLLECTION]
+    legacy = SampleAnnotationTrack(
+        sample_id="first", case_id="demo", name="legacy", genome_build=GenomeBuild(38)
+    )
+    legacy_id = tracks.insert_one(legacy.model_dump()).inserted_id
+    annotations = db[SAMPLE_ANNOTATIONS_COLLECTION]
+    annotations.insert_one({"track_id": legacy_id, "sample_id": "first"})
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - sample_id: first\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    sample_annotations: [{name: review, file: review.bed}]\n"
+    )
+
+    result = CliRunner().invoke(cli_load.case, ["--update", "--force", str(manifest)])
+
+    assert result.exit_code == 0
+    assert set(tracks.distinct("name")) == {"legacy", "review"}
+    assert annotations.count_documents({"track_id": legacy_id}) == 1
+
+
+def test_case_load_force_validates_annotations_before_overwriting_sample(
+    cli_load: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    """A bad replacement file leaves the existing sample and tracks intact."""
+    write_sample_track(tmp_path / "track.gz")
+    (tmp_path / "track.bed").write_text("1\t10\t20\told\t0\t+\t.\t.\trgb(0,0,255)\n")
+    (tmp_path / "empty.tsv").write_text("chromosome\tstart\tend\tname\n")
+    manifest = tmp_path / "case.yml"
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - sample_id: first\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    sex: M\n"
+        "    sample_annotations: [{name: review, file: track.bed}]\n"
+    )
+    runner = CliRunner()
+    result = runner.invoke(cli_load.case, [str(manifest)])
+    assert result.exit_code == 0
+    collections = [
+        db[SAMPLES_COLLECTION],
+        db[SAMPLE_ANNOTATION_TRACKS_COLLECTION],
+        db[SAMPLE_ANNOTATIONS_COLLECTION],
+    ]
+    original = [list(collection.find()) for collection in collections]
+
+    manifest.write_text(
+        "case_id: demo\ngenome_build: 38\nsamples:\n"
+        "  - sample_id: first\n"
+        "    baf: track.gz\n"
+        "    coverage: track.gz\n"
+        "    sex: F\n"
+        "    sample_annotations:\n"
+        "      - {name: review, file: track.bed}\n"
+        "      - {name: invalid, file: empty.tsv, format: tsv}\n"
+    )
+    result = runner.invoke(cli_load.case, ["--update", "--force", str(manifest)])
+
+    assert result.exit_code == 1
+    assert "The sample annotation file contains no intervals" in result.output
+    assert [list(collection.find()) for collection in collections] == original
 
 
 def test_load_case_cli_from_yaml_without_display_case_id(
@@ -665,6 +1037,37 @@ def test_load_case_cli_rejects_top_level_annotations(
 
     with pytest.raises(click.UsageError, match="annotations"):
         cli_load.case.callback(config_file=config_path)
+
+
+def test_update_sample_requires_force_to_replace_metadata(
+    cli_load: ModuleType, cli_update: ModuleType, db: mongomock.Database, tmp_path: Path
+) -> None:
+    track = write_sample_track(tmp_path / "track.gz")
+    meta = tmp_path / "meta.tsv"
+    meta.write_text("type\tvalue\nA\t1\n")
+    runner = CliRunner()
+    identity = ["-n", "demo", "-i", "first", "-b", "38"]
+    files = ["-a", str(track), "-c", str(track), "--meta", str(meta)]
+    result = runner.invoke(cli_load.sample, [*identity, *files, "--sex", "M"])
+    assert result.exit_code == 0
+    original = db[SAMPLES_COLLECTION].find_one()
+    meta.write_text("type\tvalue\nA\t2\n")
+
+    args = [*identity, "--meta", str(meta), "--sex", "F"]
+    result = runner.invoke(cli_update.sample, args)
+
+    assert result.exit_code == 1
+    assert 'Metadata file "meta.tsv" already exists' in result.output
+    assert "Use --force to replace it." in result.output
+    assert db[SAMPLES_COLLECTION].find_one() == original
+
+    result = runner.invoke(cli_update.sample, [*args, "--force"])
+
+    assert result.exit_code == 0
+    updated = db[SAMPLES_COLLECTION].find_one()
+    assert updated is not None
+    assert updated["sex"] == "F"
+    assert updated["meta"][0]["data"][0]["value"] == "2"
 
 
 def test_update_sample_updates_document(

@@ -1,5 +1,5 @@
 import { drawChromosomeBands, getChromosomeShape } from "../../draw/ideogram";
-import { STYLE } from "../../constants";
+import { SIZES, STYLE } from "../../constants";
 import { CanvasTrack, CanvasTrackSettings } from "./base_tracks/canvas_track";
 import "tippy.js/dist/tippy.css";
 import { getLinearScale } from "../../draw/render_utils";
@@ -150,7 +150,7 @@ function renderZoomMarker(
   if (!hideMarker) {
     const pxStart = Math.floor(xScale(xRange[0]));
     const pxEnd = Math.floor(xScale(xRange[1]));
-    const pxWidth = pxEnd - pxStart;
+    const pxWidth = Math.max(SIZES.xxs, pxEnd - pxStart);
 
     markerElement.style.left = `${pxStart}px`;
     markerElement.style.width = `${pxWidth}px`;

@@ -105,7 +105,7 @@ template.innerHTML = String.raw`
     <div class="header">Annotation sources</div>
   </div>
   <div>
-    <choice-select id="annotation-select" multiple></choice-select>
+    <choice-select id="annotation-select" multiple show-all-choices></choice-select>
   </div>
   <!-- FIXME: Bring back / unhide when institute question is resolved, i.e. gene lists are interesting in the context of an institute -->
   <div class="header-row" hidden>
@@ -266,6 +266,7 @@ export class SettingsMenu extends ShadowBaseElement {
   private geneListSelect: ChoiceSelect;
   private colorBySelect: ChoiceSelect;
   private sampleSelect: ChoiceSelect;
+  private availableSampleKeys: string[] = [];
   private mainSampleSelect: ChoiceSelect;
   private addSampleButton: IconButton;
   private bandTrackCollapsedHeightElem: HTMLInputElement;
@@ -624,14 +625,26 @@ export class SettingsMenu extends ShadowBaseElement {
   }
 
   private setupSampleSelect() {
-    const rawSamples = this.getAllSamples();
-    const allSamples = rawSamples.map((s) => {
-      return {
-        label: `${getSampleLabel(s.sampleId, s.sampleAlias)}, case: ${getCaseLabel(s.caseId, s.displayCaseId, s.caseAlias)}`,
-        value: getSampleKey(s),
-      };
-    });
-    this.sampleSelect.setValues(allSamples);
+    const samples = this.getAllSamples();
+    const sampleKeys = samples.map(getSampleKey);
+
+    // Only rebuild when actual underlying samples has changed
+    // That operation is expensive, and can appear as a freeze for a user
+    if (
+      sampleKeys.length === this.availableSampleKeys.length &&
+      sampleKeys.every((key, index) => key === this.availableSampleKeys[index])
+    ) {
+      this.sampleSelect.clearSelection();
+      return;
+    }
+
+    this.sampleSelect.setValues(
+      samples.map((sample, index) => ({
+        value: sampleKeys[index],
+        label: `${sample.sampleId}, case: ${getCaseLabel(sample.caseId, sample.displayCaseId)}`,
+      })),
+    );
+    this.availableSampleKeys = sampleKeys;
   }
 
   private updateCaseAliasSection() {
