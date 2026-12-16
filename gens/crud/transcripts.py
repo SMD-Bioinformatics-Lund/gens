@@ -1,11 +1,11 @@
 """Transcript related CRUD functions."""
 
 import logging
-from itertools import islice
-from typing import Any, Callable, Iterable, Iterator
+from itertools import chain, islice
+from typing import Any, Callable, Iterable
 
 from pymongo.database import Database
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from gens.crud.annotations import register_data_update
 from gens.db.collections import TRANSCRIPTS_COLLECTION
@@ -141,10 +141,10 @@ def create_transcripts(
     *,
     confirm_replace: Callable[[], bool] | None = None,
 ) -> None:
-    """Reload the selected build's transcript reference.
+    """Atomically replace one build's transcripts and retain the other builds.
 
-    The confirmation callback runs under the import lock before deleting
-    existing transcripts. A missing callback means replacement is preapproved.
+    The confirmation callback runs under the import lock before staging.
+    A missing callback means replacement is preapproved.
     """
     incoming = list(transcripts)
     if not incoming:
@@ -153,14 +153,14 @@ def create_transcripts(
         raise ValueError("Transcript assembly differs from the build being replaced")
 
     live = db.get_collection(TRANSCRIPTS_COLLECTION)
-    lock = db.get_collection(f"{live.name}_loading")
-    # Keep concurrent imports from interleaving with a reload.
+    stage = db.get_collection(f"{live.name}_loading")
+    # Both builds share a collection, so only one import can stage a replacement.
     lock_id = "transcript-import"
     try:
-        lock.insert_one({"_id": lock_id})
+        stage.insert_one({"_id": lock_id})
     except DuplicateKeyError as exc:
         raise ValueError(
-            f"A transcript import already owns the {lock.name} collection"
+            f"A transcript import already owns the {stage.name} collection"
         ) from exc
 
     try:
@@ -170,19 +170,23 @@ def create_transcripts(
             and live.find_one(build_filter, {"_id": 1}) is not None
             and not confirm_replace()
         ):
-            raise ValueError(f"GRCh{genome_build.value} transcript replacement cancelled")
-
-        live.delete_many(build_filter)
-        try:
-            documents: Iterator[dict[str, Any]] = (
-                record.model_dump() for record in incoming
+            raise ValueError(
+                f"GRCh{genome_build.value} transcript replacement cancelled"
             )
+
+        with live.find({"genome_build": {"$ne": genome_build}}) as retained:
+            documents = chain((record.model_dump() for record in incoming), retained)
             while batch := list(islice(documents, 1000)):
-                live.insert_many(batch)
+                stage.insert_many(batch)
+
+        # $out copies the live indexes and only swaps collections on success.
+        stage.aggregate([{"$match": {"_id": {"$ne": lock_id}}}, {"$out": live.name}])
+        try:
             register_data_update(db, TRANSCRIPTS_COLLECTION)
-        except (Exception, KeyboardInterrupt):
-            # Clear any partial reload while this import still holds the lock.
-            live.delete_many(build_filter)
-            raise
+        except PyMongoError as exc:
+            raise ValueError(
+                f"GRCh{genome_build.value} transcripts were published, "
+                "but the cache timestamp could not be updated"
+            ) from exc
     finally:
-        lock.drop()
+        stage.drop()

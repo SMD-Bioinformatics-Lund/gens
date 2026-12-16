@@ -36,7 +36,7 @@ gens load transcripts -b 37 --file Homo_sapiens.GRCh37.87.gtf.gz \
 
 ### GRCh38 (hg38)
 
-Use the Ensembl release 116 GTF and the MANE 1.5 summary. The MANE summary supplies the MANE status, HGNC ID and RefSeq ID for matching transcripts. Gens recognizes the GTF's `Ensembl_canonical` tag on other transcripts.
+Use the Ensembl release 116 GTF and the MANE 1.5 summary. The MANE summary supplies the MANE status, HGNC ID and RefSeq ID for matching transcripts. Gens recognizes the GTF's `Ensembl_canonical` tag on other transcripts. The `--gene-table` and `--transcript-table` options are exclusive to GRCh37.
 
 ```bash
 curl -fLO https://ftp.ensembl.org/pub/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh38.116.gtf.gz
@@ -45,13 +45,13 @@ gens load transcripts -b 38 --file Homo_sapiens.GRCh38.116.gtf.gz \
     --mane MANE.GRCh38.v1.5.summary.txt.gz
 ```
 
-You can also supply both Ensembl core tables from the same **GRCh38 release as the GTF**. They add canonical assignments where the GTF lacks a tag. MANE status takes precedence. For release 116, download the tables into a `GRCh38` directory and add `--gene-table GRCh38/gene.txt.gz --transcript-table GRCh38/transcript.txt.gz` to the command. [Gene table](https://ftp.ensembl.org/pub/release-116/mysql/homo_sapiens_core_116_38/gene.txt.gz) · [Transcript table](https://ftp.ensembl.org/pub/release-116/mysql/homo_sapiens_core_116_38/transcript.txt.gz)
-
 ### Updating an existing build
 
-To refresh a build, load its complete reference files again. If that build already has transcripts, Gens asks before deleting and reloading them. Use `--replace` to skip the prompt in scripts. Gens refreshes the transcript cache timestamp after the import succeeds.
+To refresh a build, load its complete reference files again. Gens asks for confirmation if the build already has transcripts. Use `--replace` to skip the prompt in scripts.
 
-Gens runs one transcript import at a time. If a reload fails, rerun it with that build's complete reference files. If a terminated loader leaves the MongoDB lock collection `transcripts_loading` behind, confirm that all transcript imports have stopped before dropping it.
+Gens stages the new transcripts and the other build's existing records in `transcripts_loading`. MongoDB [publishes the complete collection atomically](https://www.mongodb.com/docs/manual/reference/operator/aggregation/out/#replace-existing-collection). A failed batch or failed publication leaves the live reference intact. Allow temporary disk space for the staged collection and MongoDB's indexed replacement copy.
+
+Gens refreshes the cache timestamp after publication. If that update fails, the new transcripts are already live. Gens runs one import at a time. If a terminated loader leaves `transcripts_loading` behind, confirm that all transcript imports have stopped before dropping that temporary collection.
 
 ## Loading samples into Gens
 

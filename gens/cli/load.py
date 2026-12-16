@@ -378,16 +378,16 @@ def annotations(
     "--gene-table",
     type=click.Path(exists=True, dir_okay=False),
     help=(
-        "Ensembl core gene table (gene.txt or gene.txt.gz) listing each gene's "
-        "canonical transcript. Supply both tables from the same release as the GTF. "
-        "Both are required for GRCh37 and optional for GRCh38."
+        "GRCh37 only. Required Ensembl core gene table (gene.txt or gene.txt.gz) "
+        "listing each gene's canonical transcript. Use the same GRCh37 archive "
+        "release for the GTF and both tables."
     ),
 )
 @click.option(
     "--transcript-table",
     type=click.Path(exists=True, dir_okay=False),
     help=(
-        "Ensembl core transcript table (transcript.txt or transcript.txt.gz). "
+        "GRCh37 only. Required Ensembl core transcript table (transcript.txt or transcript.txt.gz). "
         "Use with --gene-table to match canonical transcripts to the GTF by "
         "stable transcript ID and version."
     ),
@@ -413,10 +413,12 @@ def transcripts(
             raise click.UsageError(
                 "GRCh37 requires --gene-table and --transcript-table"
             )
+    elif gene_table or transcript_table:
+        raise click.UsageError(
+            "--gene-table and --transcript-table are only supported for GRCh37"
+        )
     elif not mane:
         raise click.UsageError("GRCh38 requires --mane")
-    if bool(gene_table) != bool(transcript_table):
-        raise click.UsageError("Supply --gene-table and --transcript-table together")
 
     canonical: set[CanonicalTranscript] = set()
     mane_info: dict[str, dict[str, str]] = {}
@@ -426,7 +428,7 @@ def transcripts(
                 transcript_table
             ) as core_transcripts:
                 canonical = parse_ensembl_canonical(genes, core_transcripts)
-        if mane:
+        elif mane:
             with open_text_or_gzip(mane) as mane_fh:
                 mane_info = parse_mane_transc(mane_fh)
         with open_text_or_gzip(file) as gtf:

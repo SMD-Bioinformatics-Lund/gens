@@ -187,14 +187,15 @@ def build_transcripts(
             if transc.feature == "transcript":
                 selection_info: dict[str, str] = mane_info.get(transcript_id, {})
 
-                is_canonical = genome_build == GenomeBuild.HG38 and transc.is_canonical
-                if not is_canonical:
+                if genome_build == GenomeBuild.HG37:
                     transcript_key = CanonicalTranscript(
                         gene_id=transc.attribs.get("gene_id", ""),
                         transcript_id=transcript_id,
                         transcript_version=transc.attribs.get("transcript_version", ""),
                     )
                     is_canonical = transcript_key in canonical_transcripts
+                else:
+                    is_canonical = transc.is_canonical
                 if not selection_info and is_canonical:
                     selection_info = {"selection_status": ENSEMBL_CANONICAL}
 
