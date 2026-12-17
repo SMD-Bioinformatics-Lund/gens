@@ -191,16 +191,20 @@ def build_transcripts(
                 raise ValueError(f"Expected an ID, found: {transcript_id}")
 
             if transc.feature == "transcript":
-                selection_info: dict[str, str] = mane_info.get(transcript_id, {})
+                version = transc.attribs.get("transcript_version", "")
+                selection_info: dict[str, str] = {}
 
                 if genome_build == GenomeBuild.HG37:
                     transcript_key = CanonicalTranscript(
                         gene_id=transc.attribs.get("gene_id", ""),
                         transcript_id=transcript_id,
-                        transcript_version=transc.attribs.get("transcript_version", ""),
+                        transcript_version=version,
                     )
                     is_canonical = transcript_key in canonical_transcripts
                 else:
+                    mane_id = f"{transcript_id}.{version}" if version else transcript_id
+                    if "." in mane_id:
+                        selection_info = mane_info.get(mane_id, {})
                     is_canonical = transc.is_canonical
                 if not selection_info and is_canonical:
                     selection_info = {"selection_status": ENSEMBL_CANONICAL}
@@ -286,7 +290,7 @@ def make_transcript_entry(
 
 
 def parse_mane_transc(mane_file: Iterable[str]) -> dict[str, dict[str, str]]:
-    """Index the MANE summary by Ensembl transcript ID."""
+    """Index the MANE summary by versioned Ensembl transcript ID."""
     mane_info: dict[str, dict[str, str]] = {}
     LOG.info("parsing mane transcripts")
     creader = csv.DictReader(mane_file, delimiter="\t")
@@ -294,8 +298,7 @@ def parse_mane_transc(mane_file: Iterable[str]) -> dict[str, dict[str, str]]:
     if not required_columns.issubset(creader.fieldnames or []):
         raise ValueError("Invalid MANE summary header")
     for row in creader:
-        ensemble_nuc = row["Ensembl_nuc"].split(".")[0]
-        mane_info[ensemble_nuc] = {
+        mane_info[row["Ensembl_nuc"]] = {
             "hgnc_id": row["HGNC_ID"].replace("HGNC:", ""),
             "refseq_id": row["RefSeq_nuc"],
             "selection_status": row["MANE_status"],
