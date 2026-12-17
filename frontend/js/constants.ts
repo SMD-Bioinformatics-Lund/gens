@@ -15,6 +15,7 @@ export const ZOOM_STEPS = {
 };
 
 export const CHROMOSOME_START = 1;
+export const FOCUS_SEARCH_KEY = "S";
 export const SEARCH_PAD_FRAC = 0.02;
 export const SEARCH_TOOLTIP_DURATION_MS = {
   match: 2000,

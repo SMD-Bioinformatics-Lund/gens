@@ -5,7 +5,7 @@ import { InputControls } from "./input_controls";
 
 const match = { chromosome: "2", start: 5000, end: 6000 };
 
-function setup() {
+function setup(overview = false) {
   const pos = new SessionPosition(
     "1",
     1,
@@ -17,10 +17,15 @@ function setup() {
     pos,
     getGensBaseURL: () => "/",
     getMarkerModeOn: () => false,
-    getChromViewActive: () => false,
+    getChromViewActive: () => overview,
+    toggleChromViewActive: () => {
+      overview = !overview;
+    },
   } as GensSession;
   const controls = new InputControls();
-  document.body.appendChild(controls);
+  const viewer = document.createElement("div");
+  viewer.tabIndex = -1;
+  document.body.append(controls, viewer);
   const search = jest.fn<Promise<ApiSearchResult | null>, [string]>();
   const noop = () => {};
   controls.initialize(
@@ -31,13 +36,14 @@ function setup() {
     noop,
     noop,
     search,
+    () => viewer.focus(),
     (settings) => controls.render(settings),
     false,
   );
   const input = controls.querySelector("input");
   const button = controls.querySelector<HTMLButtonElement>("#search");
   const status = controls.querySelector('[role="status"]');
-  return { controls, pos, search, input, button, status };
+  return { controls, pos, search, input, button, status, viewer, session };
 }
 
 afterEach(() => {
@@ -47,7 +53,7 @@ afterEach(() => {
 
 test("a search submitted with Enter survives the first viewer render", async () => {
   jest.useFakeTimers();
-  const { controls, search, input, button, status } = setup();
+  const { controls, search, input, button, status, viewer } = setup();
   search.mockResolvedValue(match);
   input.value = "DEMO";
   input.dispatchEvent(
@@ -63,6 +69,7 @@ test("a search submitted with Enter survives the first viewer render", async () 
 
   await Promise.resolve();
   expect(input.value).toBe("2:4990-6010");
+  expect(document.activeElement).toBe(viewer);
   expect(status.textContent).toBe("Match for “DEMO”");
   expect(status.hasAttribute("data-show")).toBe(true);
   expect(button.querySelector(".fa-search")).not.toBeNull();
@@ -83,6 +90,7 @@ test("a match on an unsupported chromosome keeps the current view and query", as
 
   expect(pos.getRegion()).toEqual(originalRegion);
   expect(input.value).toBe("DEMO");
+  expect(document.activeElement).toBe(input);
   expect(button.getAttribute("aria-busy")).toBe("false");
   expect(status.hasAttribute("data-show")).toBe(true);
   expect(status.textContent).toBe("Chromosome MT is not supported.");
@@ -97,12 +105,14 @@ test("a miss and a failed retry keep the query editable and the view unchanged",
   button.click();
   await Promise.resolve();
   expect(status.textContent).toBe("Search did not find any matches");
+  expect(document.activeElement).toBe(input);
   expect(status.hasAttribute("data-show")).toBe(true);
   expect(button.querySelector(".fa-search")).not.toBeNull();
   button.click();
   expect(status.hasAttribute("data-show")).toBe(false);
   await Promise.resolve();
   expect(status.textContent).toBe("Search failed. Try again.");
+  expect(document.activeElement).toBe(input);
   expect(status.hasAttribute("data-show")).toBe(true);
   expect(button.getAttribute("aria-busy")).toBe("false");
   expect(input.value).toBe("unknown");
@@ -113,7 +123,7 @@ test("a miss and a failed retry keep the query editable and the view unchanged",
 
 test("a missed search remains available on hover until dismissed", async () => {
   jest.useFakeTimers();
-  const { search, input, button, status } = setup();
+  const { search, input, button, status, viewer } = setup();
   search.mockResolvedValue(null);
   input.value = "unknown";
   button.click();
@@ -130,7 +140,51 @@ test("a missed search remains available on hover until dismissed", async () => {
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
   );
   expect(status.textContent).toBe("");
-  expect(input.value).toBe("unknown");
+  expect(input.value).toBe("1:1-2000");
+  expect(document.activeElement).toBe(viewer);
+});
+
+test("Escape cancels a pending search and returns to the viewer", async () => {
+  const { controls, input, button, search, viewer, status } = setup();
+  controls.focusSearch();
+  const initial = input.value;
+  input.value = "DEMO";
+  search.mockResolvedValue(match);
+  button.click();
+  input.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+  );
+  await Promise.resolve();
+  expect(document.activeElement).toBe(viewer);
+  expect(input.value).toBe(initial);
+  expect(status.textContent).toBe("");
+});
+
+test("a successful search from the overview opens the region for navigation", async () => {
+  const { input, button, search, session, viewer } = setup(true);
+  search.mockResolvedValueOnce(null).mockResolvedValueOnce(match);
+  input.value = "typo";
+  button.click();
+  await Promise.resolve();
+  expect(session.getChromViewActive()).toBe(true);
+  expect(document.activeElement).toBe(input);
+  input.value = "DEMO";
+  button.click();
+  await Promise.resolve();
+  expect(session.getChromViewActive()).toBe(false);
+  expect(document.activeElement).toBe(viewer);
+});
+
+test("a late match does not steal focus from another field", async () => {
+  const { input, button, search } = setup();
+  const other = document.createElement("input");
+  document.body.appendChild(other);
+  search.mockResolvedValue(match);
+  input.value = "DEMO";
+  button.click();
+  other.focus();
+  await Promise.resolve();
+  expect(document.activeElement).toBe(other);
 });
 
 test("a late failure cannot replace a newer match", async () => {

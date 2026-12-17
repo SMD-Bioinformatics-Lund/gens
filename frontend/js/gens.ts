@@ -244,6 +244,7 @@ export async function initCanvases({
     infoPage,
     helpPage,
     getSearchResults,
+    () => gensTracks.focus({ preventScroll: true }),
   );
 
   await gensTracks.initializeTrackView(
@@ -265,7 +266,8 @@ function initializeInputControls(
   settingsPage: SettingsMenu,
   infoPage: InfoMenu,
   helpPage: HelpMenu,
-  getSearchResults: (query: string) => Promise<ApiSearchResult>,
+  getSearchResults: (query: string) => Promise<ApiSearchResult | null>,
+  onFocusViewer: () => void,
 ) {
   const showBadge = session.hasMetaWarnings();
 
@@ -304,6 +306,7 @@ function initializeInputControls(
     onOpenHelp,
     onToggleChromView,
     getSearchResults,
+    onFocusViewer,
     onChange,
     showBadge,
   );

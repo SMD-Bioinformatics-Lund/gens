@@ -43,7 +43,7 @@ You can at any point reset the zoom to the current chromosome by clicking the re
 
 You can navigate between chromosomes by clicking the overview plot at the bottom of the screen, or pressing control + arrows.
 
-You can also navigate directly to a position by typing out a chromosome + range in the search field and pressing search.
+Press **S** in either view to select the search field. Type a chromosome, a range such as `1:100-200`, a gene or an annotation and press **Enter**. A match opens the region in the single-chromosome view, where you can use the arrow keys immediately. If the search fails or finds no match, you can edit the query and try again. Press **Escape** to cancel and return to the viewer.
 
 <img src="../img/controls_search_field.PNG" width="400">
 

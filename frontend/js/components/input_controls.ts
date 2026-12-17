@@ -3,6 +3,7 @@ import {
   CHROMOSOME_START,
   CHROMOSOMES,
   COLORS,
+  FOCUS_SEARCH_KEY,
   ICONS,
   SEARCH_PAD_FRAC,
   SEARCH_TOOLTIP_DURATION_MS,
@@ -120,7 +121,8 @@ template.innerHTML = String.raw`
         <span class="fas ${ICONS.reset}"></span>
       </button>
       <div id="region-search">
-        <input onFocus='this.select();' id='region-field' type='text' class="text-input"
+        <input id="region-field" type="text" class="text-input"
+          title="Focus search (${FOCUS_SEARCH_KEY})" aria-keyshortcuts="${FOCUS_SEARCH_KEY}"
           aria-label="Region, gene or annotation" aria-describedby="search-status">
         <button aria-label="Run search" aria-describedby="search-status" id="search" class='button pan'>
           <span class="fas ${ICONS.search}" aria-hidden="true"></span>
@@ -180,6 +182,7 @@ export class InputControls extends HTMLElement {
   private onOpenHelp: () => void;
   private onToggleChromView: () => void;
   private onSearch: (query: string) => Promise<ApiSearchResult | null>;
+  private onFocusViewer: () => void;
   private onChange: (settings: RenderSettings) => void;
 
   private session: GensSession;
@@ -192,6 +195,7 @@ export class InputControls extends HTMLElement {
     onOpenHelp: () => void,
     onToggleChromView: () => void,
     onSearch: (query: string) => Promise<ApiSearchResult | null>,
+    onFocusViewer: () => void,
     onChange: (settings: RenderSettings) => void,
     hasInfoWarning: boolean,
   ) {
@@ -204,6 +208,7 @@ export class InputControls extends HTMLElement {
     this.onToggleMarker = () => this.session.toggleMarkerMode();
     this.onPositionChange = onPositionChange;
     this.onSearch = onSearch;
+    this.onFocusViewer = onFocusViewer;
     this.onChange = onChange;
 
     this.panLeftButton.onclick = () => {
@@ -281,19 +286,28 @@ export class InputControls extends HTMLElement {
     });
 
     this.searchButton.addEventListener("click", () => this.search());
+    this.regionField.addEventListener("focus", () => this.regionField.select());
     this.regionField.addEventListener("input", () => this.resetSearch());
     this.querySelector("#region-search").addEventListener(
       "keydown",
       (e: KeyboardEvent) => {
-        if (e.key === "Escape" && this.searchStatus.textContent) {
+        if (e.isComposing) return;
+        if (e.key === "Escape") {
+          e.preventDefault();
           e.stopPropagation();
           this.resetSearch();
+          this.regionField.value = this.displayedRegion;
+          this.onFocusViewer();
         } else if (e.key === "Enter" && e.target === this.regionField) {
           e.preventDefault();
           this.searchButton.click();
         }
       },
     );
+  }
+
+  focusSearch() {
+    this.regionField.focus();
   }
 
   private setSearchStatus(
@@ -326,6 +340,7 @@ export class InputControls extends HTMLElement {
   }
 
   private async search() {
+    this.focusSearch();
     this.resetSearch();
     const query = this.regionField.value.trim();
     if (!query) {
@@ -378,9 +393,11 @@ export class InputControls extends HTMLElement {
   private goToRegion(chrom: Chromosome, range?: Rng) {
     const chromosomeChange = chrom !== this.session.pos.getChromosome();
     this.session.pos.setChromosome(chrom, range);
+    if (this.session.getChromViewActive()) this.session.toggleChromViewActive();
     // Replace the query with coordinates even when it matches the current view.
     this.displayedRegion = "";
     this.onChange({ reloadData: true, positionOnly: true, chromosomeChange });
+    if (document.activeElement === this.regionField) this.onFocusViewer();
   }
 
   render(_settings: RenderSettings) {
