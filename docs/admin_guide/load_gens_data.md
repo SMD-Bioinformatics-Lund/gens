@@ -20,17 +20,40 @@ Optionally, you can provide a local JSON assembly file with `--file` instead of 
 
 ## Gene information
 
-Genes and transcripts are loaded from a reference GTF together with a MANE summary. Download the files for the genome build you plan to use and run the loader.
+`gens load transcripts` loads transcripts from chromosomes `1`–`22`, `X`, `Y` and `MT`. Each transcript must have a `gene_name` attribute in the GTF. 
+
+Select the assembly with `-b` or `--genome-build`. The Genes and gene list tracks show Ensembl canonical transcripts on GRCh37 and MANE Select, MANE Plus Clinical and Ensembl canonical transcripts on GRCh38.
+
+### GRCh37 (hg19)
+
+Use the GTF and core tables from the Ensembl release 116 GRCh37 archive. The archive pairs the release 87 GTF with the release 116 core tables. The GTF lacks canonical transcript tags, so Gens matches the selections from the tables by Ensembl gene ID, transcript ID and transcript version.
 
 ```bash
-# download reference files
-curl --silent --output ./Homo_sapiens.GRCh38.113.gtf.gz https://ftp.ensembl.org/pub/release-113/gtf/homo_sapiens/Homo_sapiens.GRCh38.113.gtf.gz
-curl --silent --output ./MANE.GRCh38.v1.4.summary.txt.gz https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.4/MANE.GRCh38.v1.4.summary.txt.gz
-# load files into database
-gens load transcripts --file Homo_sapiens.GRCh38.113.gtf.gz --mane MANE.GRCh38.v1.4.summary.txt.gz -b 38
+curl -fLO https://ftp.ensembl.org/pub/grch37/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh37.87.gtf.gz
+curl -fLO https://ftp.ensembl.org/pub/grch37/release-116/mysql/homo_sapiens_core_116_37/gene.txt.gz
+curl -fLO https://ftp.ensembl.org/pub/grch37/release-116/mysql/homo_sapiens_core_116_37/transcript.txt.gz
+gens load transcripts -b 37 --file Homo_sapiens.GRCh37.87.gtf.gz \
+    --gene-table gene.txt.gz --transcript-table transcript.txt.gz
 ```
 
-Annotation tracks can be loaded into the database as `bed`, `aed`, or `tsv`.
+### GRCh38 (hg38)
+
+Use the Ensembl release 116 GTF and the MANE 1.5 summary. The MANE summary supplies the MANE status, HGNC ID and RefSeq ID for matching transcripts. Gens recognizes the GTF's `Ensembl_canonical` tag on other transcripts. The `--gene-table` and `--transcript-table` options are exclusive to GRCh37.
+
+```bash
+curl -fLO https://ftp.ensembl.org/pub/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh38.116.gtf.gz
+curl -fLO https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.5/MANE.GRCh38.v1.5.summary.txt.gz
+gens load transcripts -b 38 --file Homo_sapiens.GRCh38.116.gtf.gz \
+    --mane MANE.GRCh38.v1.5.summary.txt.gz
+```
+
+### Updating an existing build
+
+To refresh a build, load its complete reference files again. Gens asks for confirmation if the build already has transcripts. Use `--replace` to skip the prompt in scripts.
+
+Gens stages the new transcripts and the other build's existing records in `transcripts_loading`. MongoDB [publishes the complete collection atomically](https://www.mongodb.com/docs/manual/reference/operator/aggregation/out/#replace-existing-collection). A failed batch or failed publication leaves the live reference intact. Allow temporary disk space for the staged collection and MongoDB's indexed replacement copy.
+
+Gens refreshes the cache timestamp after publication. If that update fails, the new transcripts are already live. Gens runs one import at a time. If a terminated loader leaves `transcripts_loading` behind, confirm that all transcript imports have stopped before dropping that temporary collection.
 
 ## Loading samples into Gens
 

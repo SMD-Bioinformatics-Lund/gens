@@ -1,12 +1,14 @@
 """Transcript related CRUD functions."""
 
 import logging
-from typing import Any, Iterable
+from itertools import chain, islice
+from typing import Any, Callable, Iterable
 
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from gens.crud.annotations import register_data_update
-from gens.db.collections import TRANSCRIPTS_COLLECTION
+from gens.db.collections import TRANSCRIPTS_COLLECTION, TRANSCRIPTS_LOADING_COLLECTION
 from gens.models.annotation import (
     ExonFeature,
     SimplifiedTranscriptInfo,
@@ -132,10 +134,62 @@ def get_simplified_transcripts_by_gene_symbol(
     return return_transcripts
 
 
-def create_transcripts(transcripts: Iterable[TranscriptRecord], db: Database[Any]):
-    """Insert many transcripts in the database."""
+def create_transcripts(
+    transcripts: Iterable[TranscriptRecord],
+    db: Database[Any],
+    genome_build: GenomeBuild,
+    *,
+    confirm_replace: Callable[[], bool] | None = None,
+) -> int:
+    """Atomically replace one build's transcripts and return the number loaded.
 
-    db.get_collection(TRANSCRIPTS_COLLECTION).insert_many(
-        [tr.model_dump() for tr in transcripts]
-    )
-    register_data_update(db, TRANSCRIPTS_COLLECTION)
+    Transcripts retained from other builds are excluded from the count.
+    The confirmation callback runs under the import lock before staging.
+    A missing callback means replacement is preapproved.
+    """
+    incoming = list(transcripts)
+    if not incoming:
+        raise ValueError("The GTF contains no loadable transcripts")
+    if any(record.genome_build != genome_build for record in incoming):
+        raise ValueError("Transcript assembly differs from the build being replaced")
+
+    live = db.get_collection(TRANSCRIPTS_COLLECTION)
+    stage = db.get_collection(TRANSCRIPTS_LOADING_COLLECTION)
+    # Both builds share a collection, so only one import can stage a replacement.
+    lock_id = "transcript-import"
+    try:
+        stage.insert_one({"_id": lock_id})
+    except DuplicateKeyError as exc:
+        raise ValueError(
+            f"A transcript import already owns the {stage.name} collection"
+        ) from exc
+
+    try:
+        build_filter = {"genome_build": genome_build}
+        if (
+            confirm_replace is not None
+            and live.find_one(build_filter, {"_id": 1}) is not None
+            and not confirm_replace()
+        ):
+            raise ValueError(
+                f"GRCh{genome_build.value} transcript replacement cancelled"
+            )
+
+        with live.find({"genome_build": {"$ne": genome_build}}) as retained:
+            documents = chain((record.model_dump() for record in incoming), retained)
+            while batch := list(islice(documents, 1000)):
+                stage.insert_many(batch)
+
+        # $out copies the live indexes and only swaps collections on success.
+        stage.aggregate([{"$match": {"_id": {"$ne": lock_id}}}, {"$out": live.name}])
+        try:
+            register_data_update(db, TRANSCRIPTS_COLLECTION)
+        except PyMongoError as exc:
+            raise ValueError(
+                f"GRCh{genome_build.value} transcripts were published, "
+                "but the cache timestamp could not be updated"
+            ) from exc
+    finally:
+        stage.drop()
+
+    return len(incoming)

@@ -52,4 +52,3 @@ gens/static/css/*
 *.map
 frontend/**/*.js
 local_notes/
-

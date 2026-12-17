@@ -1,3 +1,7 @@
+# Dev defined guidelines
+
+- Keep changes to the point. Avoid excessive defensive coding. If finding things that would benefit from improvement outside the target task, raise it in the code response.
+
 # Repository Guidelines
 
 ## Project Structure & Module Organization
