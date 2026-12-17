@@ -131,25 +131,45 @@ gens load chromosomes --genome-build 37
 gens load annotations --file /dump/annotation_tracks --genome-build 38
 ```
 
-- [ ] Load transcripts
+### Load transcripts
 
-First, download / copy into the `dump` folder:
+- [ ] On the host, run the following commands from the repository root to download any missing reference files into `dump/`.
 
-```
-# ~140 MB
+**GRCh38 (hg38)** uses the Ensembl GTF and MANE summary.
+
+```bash
 wget https://ftp.ensembl.org/pub/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh38.116.gtf.gz
 wget https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.5/MANE.GRCh38.v1.5.summary.txt.gz
 ```
 
-Then load them into Gens:
+The [GRCh37 (hg19) release 116 archive](admin_guide/load_gens_data.md#grch37-hg19) pairs the release 87 GTF with the release 116 gene and transcript tables. Keep them together in a release-specific directory.
 
+```bash
+wget https://ftp.ensembl.org/pub/grch37/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh37.87.gtf.gz
+wget https://ftp.ensembl.org/pub/grch37/release-116/mysql/homo_sapiens_core_116_37/gene.txt.gz
+wget https://ftp.ensembl.org/pub/grch37/release-116/mysql/homo_sapiens_core_116_37/transcript.txt.gz
 ```
+
+In the Gens container, run one import at a time. Check that each command reports a nonzero transcript count.
+
+- [ ] Load hg38 transcripts.
+
+```bash
 gens load transcripts -b 38 \
     --file /dump/Homo_sapiens.GRCh38.116.gtf.gz \
     --mane /dump/MANE.GRCh38.v1.5.summary.txt.gz
 ```
 
-- [ ] For an hg19 installation, load the [GRCh37 reference files](admin_guide/load_gens_data.md#grch37-hg19) and verify that the default Genes track shows RUNX1 on chromosome 21.
+- [ ] Load hg19 transcripts.
+
+```bash
+gens load transcripts -b 37 \
+    --file /dump/grch37-116/Homo_sapiens.GRCh37.87.gtf.gz \
+    --gene-table /dump/grch37-116/gene.txt.gz \
+    --transcript-table /dump/grch37-116/transcript.txt.gz
+```
+
+### Load samples
 
 - [ ] Load the HG002 sample
 
@@ -333,7 +353,7 @@ The [search tests](../frontend/js/components/input_controls.test.ts) cover searc
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/update_checklist/rnu4_2.PNG" width=400 alt="RNU zoomed in">
 
 - [ ] Press **S** again. The entire field is selected. Search for `gens-no-match-470`. A no-match notice appears, the region stays put and the query remains editable. **Escape** restores the coordinates and keyboard navigation.
-- [ ] Throttle the network in DevTools. Search for `RUNX1`. While the spinner is visible, replace the query with `1:1000000-1000500` and press **Enter**. The spinner clears and the late result never moves the view.
+- [ ] Throttle the network in DevTools. Search for a gene on another chromosome. While the spinner is visible, replace the query with `1:1000000-1000500` and press **Enter**. The spinner clears and the late result never moves the view.
 - [ ] Check that the ideogram marker is visible. Click the gray **TSV check** band. Expect **Demo** with exactly two comments, **First** and **Second**.
 - [ ] Close the panel, press **Ctrl + Right** and return to `1:1000000-1000500` before chromosome 2 finishes loading. After all requests finish, check that the band and coverage still match the original view. Turn off throttling.
 
@@ -346,7 +366,7 @@ Is content correctly displayed in the context menus for the different band track
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/update_checklist/mimis_annots.PNG" width=400 alt="Mimis side menu">
 
 - [ ] Compare a variant's range and **Genotype call** with Scout. Use a known phased call if available. For the same subtype, `0|1` and `1|0` use the `0/1` color and `1|1` uses the `1/1` color.
-- [ ] Click a gene band. Check the gene name, transcript ID and MANE or Ensembl canonical status against the loaded reference.
+- [ ] Open a sample for each build and click a band in the **Genes** track. Check the gene name and transcript ID against the loaded reference. Expect Ensembl canonical on hg19 and MANE or Ensembl canonical on hg38.
 
 ### Navigation
 
@@ -445,24 +465,38 @@ docker push "clinicalgenomicslund/gens:<VERSION>"
 gens load annotations --file /access/annotation_tracks/ --genome-build 38
 ```
 
-- [ ] Check for new ensembl version and update if available.
+- [ ] Check for newer Ensembl releases for each build in use. Download the matching [transcript files](#load-transcripts) on the host, adjusting the versions if needed.
 
-On host (check the versions)
+From the repository root, copy the files for the build you want to refresh. Replace `CONTAINER_ID` with the Gens container name or ID.
 
+```bash
+# hg38
+docker cp dump/Homo_sapiens.GRCh38.116.gtf.gz CONTAINER_ID:/tmp/
+docker cp dump/MANE.GRCh38.v1.5.summary.txt.gz CONTAINER_ID:/tmp/
 ```
-curl --output ./Homo_sapiens.GRCh38.116.gtf.gz https://ftp.ensembl.org/pub/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh38.116.gtf.gz
-curl --output ./MANE.GRCh38.v1.5.summary.txt.gz https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.5/MANE.GRCh38.v1.5.summary.txt.gz
-docker cp Homo_sapiens.GRCh38.116.gtf.gz <container ID>:/tmp
-docker cp MANE.GRCh38.v1.5.summary.txt.gz <container ID>:/tmp
+
+```bash
+# hg19
+docker cp dump/grch37-116/Homo_sapiens.GRCh37.87.gtf.gz CONTAINER_ID:/tmp/
+docker cp dump/grch37-116/gene.txt.gz CONTAINER_ID:/tmp/
+docker cp dump/grch37-116/transcript.txt.gz CONTAINER_ID:/tmp/
 ```
 
-In container (this can take 5+ minutes).
+In the container, refresh one build at a time. Each import can take several minutes. Monitor memory usage with `htop`. The `--replace` flag skips confirmation.
 
-Note: This can lead to high memory usage. Run it from a normal terminal and monitor the memory pressure using htop.
-If issues persist here, consider batching inserts.
-
+```bash
+gens load transcripts -b 38 \
+    --file /tmp/Homo_sapiens.GRCh38.116.gtf.gz \
+    --mane /tmp/MANE.GRCh38.v1.5.summary.txt.gz \
+    --replace
 ```
-gens load transcripts -b 38 --file /tmp/Homo_sapiens.GRCh38.116.gtf.gz --mane /tmp/MANE.GRCh38.v1.5.summary.txt.gz --replace
+
+```bash
+gens load transcripts -b 37 \
+    --file /tmp/Homo_sapiens.GRCh37.87.gtf.gz \
+    --gene-table /tmp/gene.txt.gz \
+    --transcript-table /tmp/transcript.txt.gz \
+    --replace
 ```
 
 ## UI
