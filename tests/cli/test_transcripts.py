@@ -1,4 +1,5 @@
 import gzip
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -111,6 +112,64 @@ def _gtf_transcript(transcript_id, version="1", canonical_tag=False):
         'transcript_biotype "protein_coding";'
     )
     return line + (' tag "Ensembl_canonical";\n' if canonical_tag else "\n")
+
+
+class _TerminalInput(BytesIO):
+    def isatty(self) -> bool:
+        """Let Click read a scripted answer as interactive input."""
+        return True
+
+
+def test_transcripts_prompt_only_for_the_installed_build(cli_load, tmp_path, db):
+    """Load a second build, then confirm a reload that replaces only that build."""
+    other = {"genome_build": 37, "transcript_id": "other"}
+    db.transcripts.insert_one(other)
+    gtf = tmp_path / "reference.gtf"
+    gtf.write_text(_gtf_transcript("old"))
+    mane = tmp_path / "mane.txt"
+    mane.write_text("Ensembl_nuc\tHGNC_ID\tRefSeq_nuc\tMANE_status\n")
+    args = ["transcripts", "-b", "38", "-f", str(gtf), "-m", str(mane)]
+    runner = CliRunner()
+    result = runner.invoke(cli_load.load, args)
+    assert result.exit_code == 0, result.output
+    update_id = db.updates.find_one()["_id"]
+
+    gtf.write_text(_gtf_transcript("new"))
+    result = runner.invoke(cli_load.load, args, input=_TerminalInput(b"y\n"))
+    assert result.exit_code == 0, result.output
+    assert "GRCh38" in result.output
+    assert "[y/N]" in result.output
+    assert db.transcripts.find_one({"genome_build": 37}) == other
+    records = db.transcripts.find({"genome_build": 38})
+    assert [record["transcript_id"] for record in records] == ["new"]
+    assert db.updates.find_one()["_id"] != update_id
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        pytest.param(_TerminalInput(b"\n"), "Aborted", id="default"),
+        pytest.param(_TerminalInput(b"n\n"), "Aborted", id="declined"),
+        pytest.param(b"", "--replace", id="unattended"),
+        pytest.param(b"y\n", "--replace", id="piped-yes"),
+    ],
+)
+def test_transcript_reload_stops_before_parsing(
+    cli_load, tmp_path, db, answer, expected
+):
+    """Without confirmation, even an invalid reference should be left unread."""
+    original = _build_transcript().model_dump()
+    db.transcripts.insert_one(original)
+    reference = tmp_path / "empty"
+    reference.touch()
+    args = ["transcripts", "-b", "38", "-f", str(reference), "-m", str(reference)]
+
+    result = CliRunner().invoke(cli_load.load, args, input=answer)
+    assert result.exit_code == 1, result.output
+    assert "GRCh38" in result.output
+    assert expected in result.output
+    assert list(db.transcripts.find()) == [original]
+    assert db.updates.find_one() is None
 
 
 def _core_tables(tmp_path, build, canonical_transcripts):

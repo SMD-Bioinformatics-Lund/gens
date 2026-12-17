@@ -17,6 +17,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
+* Ask before replacing transcripts for an existing genome build. Use `gens load transcripts --replace` for unattended reloads. [#PR](https://github.com/SMD-Bioinformatics-Lund/gens/pull/PR)
 * Expand the viewer and admin guides to cover transcript selection, main-sample behavior, layout profiles, case updates, and sample annotations in TSV files. [#770](https://github.com/SMD-Bioinformatics-Lund/gens/pull/770)
 * Show a spinner while searching for genes or annotations and report the outcome in a tooltip. Match confirmations fade out after two seconds. Ignore late results after a new search or a change of region. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
 

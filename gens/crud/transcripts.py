@@ -135,6 +135,12 @@ def get_simplified_transcripts_by_gene_symbol(
     return return_transcripts
 
 
+def has_transcripts(genome_build: GenomeBuild, db: Database[Any]) -> bool:
+    """Return whether the selected build has any stored transcripts."""
+    collection = db.get_collection(TRANSCRIPTS_COLLECTION)
+    return collection.find_one({"genome_build": genome_build}, {"_id": 1}) is not None
+
+
 def create_transcripts(
     transcripts: Iterable[TranscriptRecord],
     db: Database[Any],

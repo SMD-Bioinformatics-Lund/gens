@@ -22,7 +22,7 @@ from gens.cli.util.util import ChoiceType, resolve_existing_path
 from gens.crud.annotations import (
     register_data_update,
 )
-from gens.crud.transcripts import create_transcripts
+from gens.crud.transcripts import create_transcripts, has_transcripts
 from gens.db.collections import (
     CHROMSIZES_COLLECTION,
     SAMPLES_COLLECTION,
@@ -348,6 +348,21 @@ def annotations(
     click.secho("Finished loading annotations ✔", fg="green")
 
 
+def _confirm_transcript_replacement(genome_build: GenomeBuild) -> None:
+    """Abort a reload unless the user confirms replacement at a terminal."""
+    message = f"Transcripts already exist for GRCh{genome_build.value}."
+    if not click.get_text_stream("stdin").isatty():
+        raise click.ClickException(
+            f"{message} Use --replace with the complete reference to replace them."
+        )
+    click.confirm(
+        f"{message} Make sure the supplied reference is complete.\n"
+        "Replace all transcripts for this build?",
+        default=False,
+        abort=True,
+    )
+
+
 @load.command()
 @click.option(
     "-f",
@@ -380,7 +395,9 @@ def annotations(
     help="Ensembl core transcript.txt or transcript.txt.gz. Use together with --gene-table.",
 )
 @click.option(
-    "--replace", is_flag=True, help="Replace the existing transcripts for this build."
+    "--replace",
+    is_flag=True,
+    help="Replace all transcripts for this build without prompting.",
 )
 def transcripts(
     file: str,
@@ -390,7 +407,7 @@ def transcripts(
     transcript_table: str | None = None,
     replace: bool = False,
 ) -> None:
-    """Load the GTF and transcript annotations for the selected genome build."""
+    """Load transcripts for a genome build, prompting before replacing existing data."""
     if genome_build == GenomeBuild.HG37:
         if mane:
             raise click.UsageError("--mane is only supported for GRCh38")
@@ -403,8 +420,13 @@ def transcripts(
     if bool(gene_table) != bool(transcript_table):
         raise click.UsageError("Supply --gene-table and --transcript-table together")
 
-    canonical = None
     try:
+        db = cli_db.get_cli_db([TRANSCRIPTS_COLLECTION])
+        if not replace and has_transcripts(genome_build, db):
+            _confirm_transcript_replacement(genome_build)
+            replace = True
+
+        canonical = None
         if gene_table and transcript_table:
             with open_text_or_gzip(gene_table, "latin-1") as genes, open_text_or_gzip(
                 transcript_table, "latin-1"
@@ -416,7 +438,6 @@ def transcripts(
             records = build_transcripts(
                 gtf, mane_fh, genome_build, canonical_transcripts=canonical
             )
-        db = cli_db.get_cli_db([TRANSCRIPTS_COLLECTION])
         create_transcripts(records, db, replace_build=genome_build if replace else None)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
