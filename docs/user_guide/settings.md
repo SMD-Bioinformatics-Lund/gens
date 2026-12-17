@@ -4,64 +4,64 @@
  * [Showing and hiding tracks](#showing-and-hiding-tracks)
  * [Reordering tracks](#reordering-tracks)
  * [Collapsing tracks and changing track height](#collapsing-tracks-and-changing-track-heights)
- * [Selecting multiple annotations](#selecting-multiple-annotations) 
+ * [Selecting multiple annotations](#selecting-multiple-annotations)
  * [Navigating to highlights](#navigating-to-highlights)
  * [Highlight tracks by annotation](#highlight-tracks-by-annotation)
- * [View, add and remove samples](#view-add-and-remove-samples)
+ * [Add or remove a sample](#add-or-remove-a-sample)
+ * [Save and restore a layout](#save-and-restore-a-layout)
 
 ## Overview
 
-User settings can be configured in two locations. In the settings menu (cog wheel up to the right) and the track settings (click the track name).
-
-Opening settings and track settings.
+Click the cog at the top right to open **Settings**. Click a track name to open its own menu.
 
 ![Settings menus](https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/settings_gifs/settings_menues.gif)
 
 ## Showing and hiding tracks
 
-Tracks can be hidden through the track menu and in the settings menu. They can be shown again through the settings menu.
+Hide a track from its own menu or from **Settings**. Use **Settings** to show it again.
 
 ![Hide and show tracks](https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/settings_gifs/hide_and_show.gif)
 
 ## Reordering tracks
 
-Tracks can be reordered by dragging in the left Y-axis area (gray boxes). They can also be reordered by clicking the arrow buttons in the settings page.
+Drag the gray box on the left of the track or click the arrows in **Settings**.
 
 ![Moving tracks](https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/settings_gifs/moving_tracks.gif)
 
 ## Collapsing tracks and changing track heights
 
-Dot tracks have one height for when collapsed and one for when expanded. 
-
-When band tracks are expanded, they will expand as much as needed to contain all layers of bands.
+Set separate collapsed and expanded heights for dot tracks. Expanded band tracks grow to fit all overlapping bands.
 
 ![Collapse tracks change heights](https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/settings_gifs/collapsing_tracks_changing_heights.gif)
 
 ## Selecting multiple annotations
 
-Multiple annotations can be selected.
+Choose one or more tracks under **Annotation sources**.
 
 ![Multiple annotations](https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/settings_gifs/multiple_annotations.gif)
 
 ## Navigating to highlights
 
-Highlights can be added in the marker mode, toggled using the pencil button at the top (shortcut: M).
-
-When added, they can quickly be navigated to using the arrow button next to the highlight in the settings menu.
+Press **M** or click the pencil to enter marker mode, then drag across a region. To return to it later, click the arrow next to it under **Highlights**.
 
 ![Navigate to highlights](https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/settings_gifs/navigate_to_highlights.gif)
 
 ## Highlight tracks by annotation
 
-An annotation can be selected as a highlight, coloring corresponding ranges for other tracks.
+Under **Color tracks by**, select annotation sources to shade the matching regions in other tracks.
 
 ![Highlight tracks by annotation](https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/settings_gifs/highlight_tracks_on_annotation.gif)
 
 ## Add or remove a sample
 
-Samples can be added and removed from the track view. Adding a new track will create new coverage and BAF tracks (and optionally variant and sample annotation tracks if available). These tracks are added at the bottom of the track list.
-
-Removing a sample will remove all related tracks.
+Under **Samples**, choose a sample and click **+** to add its tracks. The list shows samples from the same genome build. Removing a sample from the view leaves its stored data untouched.
 
 ![Add or remove a sample](https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/settings_gifs/add_and_remove_samples.gif)
 
+## Save and restore a layout
+
+Gens saves layouts in your browser by sample type combination. Under **Settings → User profile**, check **Current profile key** to see which layout applies. For example, a tumor alone uses `tumor` and a tumor with a normal sample uses `normal+tumor`.
+
+Use **Reset profile** to restore the administrator's default for that key, or the built-in layout if no default is configured.
+
+Click **Toggle advanced settings** to find **Export profile settings** and **Import profile settings**. Both use JSON files.

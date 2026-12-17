@@ -1,15 +1,16 @@
 # Gens update
 
+- [ ] Before manual testing, ask the LLM to run through this checklist on a local Gens instance and flag obvious issues to me as soon as it finds them.
 - [ ] Code has been manually reviewed.
 - [ ] Code has been reviewed by a colleague or codex.
-- [ ] CI checks pass.
+- [ ] CI passes on the release commit. Use `npm run ci:local` to run the same checks locally.
 
 ## Prepare the testing PR
 
 In the Gens repo, update the version in:
 
 - [ ] `package.json`
-- [ ] `__version__.py`
+- [ ] `gens/__version__.py`
 
 Do a PR and copy in this template.
 
@@ -59,10 +60,11 @@ The `dump` folder should contain:
     - `hg00[234].cov.bed.gz`
     - `hg00[234].cov.bed.gz.tbi`
     - `hg00[234].overview.json.gz`
-  - HG002 meta data
-    - `hg002.upd-roh.bed.gz`
+  - HG002 annotations and metadata
+    - `hg002.upd.bed` and `hg002.roh.bed`
     - `hg002.meta.tsv`
     - `hg002.chr_meta.tsv`
+  - `trio.yaml` for a separate [test case](admin_guide/load_gens_data.md#loading-a-full-case) with its own `case_id`
 - Annotation tracks
   - `annotation_tracks`
 
@@ -166,6 +168,12 @@ gens load sample \
     --meta /dump/hg002.chr_meta.tsv
 ```
 
+- [ ] Repeat the load, then try the metadata update below. Both should exit with status `1` without prompting or changing the sample. Check `echo $?` after each command.
+
+```bash
+gens update sample --sample-id hg002 --case-id hg002 -b 38 --meta /dump/hg002.meta.tsv
+```
+
 - [ ] Load the sample annotation tracks.
 
 ```
@@ -181,6 +189,14 @@ gens load sample-annotation \
     --genome-build 38 \
     --file /dump/hg002.roh.bed \
     --name "ROH"
+```
+
+- [ ] Load one synthetic interval for the [viewer checks](#search-and-track-refresh).
+
+```bash
+printf 'chromosome\tstart\tend\tname\tcolor\tcomments\nchr1\t1000100\t2000000\tDemo\t.\tFirst;;Second\n' > /tmp/gens-check.tsv
+gens load sample-annotation --case-id hg002 --sample-id hg002 -b 38 \
+    --name "TSV check" --tsv --file /tmp/gens-check.tsv
 ```
 
 - [ ] Load the father (hg003)
@@ -209,13 +225,9 @@ gens load sample \
   --sex F
 ```
 
-- [ ] Load an additional trio case from YAML (in addition to the manual loading above)
-
-This validates the case-loader workflow with a complete config file.
-
-```
-gens load case /dump/trio.yaml
-```
+- [ ] Run `gens load case /dump/trio.yaml` twice. The first run loads the trio. The second exits with status `1` before writing any samples.
+- [ ] Run `gens load case --update /dump/trio.yaml`. Expect status `0`, all three samples listed as skipped and zero loaded.
+- [ ] Confirm the [case tests](../tests/cli/test_sample.py) pass in CI. They cover duplicate sample IDs and track names, metadata and TSV track replacement with `--update --force`, and preservation of old data on an empty replacement track.
 
 - [ ] Load the same sample ID for two different genome builds.
 
@@ -312,9 +324,18 @@ Zooming in, and expanding tracks. Are details shown for the gene track?
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/update_checklist/genes_view.PNG" width=400 alt="Genes zoomed in">
 
-- [ ] Type "RNU4-2" into the search box. It should be localized in chromosome 12. Is it represented as a single blue block? (I.e. a non protein coding transcript)
+### Search and track refresh
+
+The [search tests](../frontend/js/components/input_controls.test.ts) cover searches during startup, failed requests and unsupported chromosomes.
+
+- [ ] From the HG002 multi-chromosome view, press **S**, type `RNU4-2` and press **Enter**. Chromosome 12 opens with a single blue gene band. The match label fades after about two seconds. **Right** pans without a click.
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/update_checklist/rnu4_2.PNG" width=400 alt="RNU zoomed in">
+
+- [ ] Press **S** again. The entire field is selected. Search for `gens-no-match-470`. A no-match notice appears, the region stays put and the query remains editable. **Escape** restores the coordinates and keyboard navigation.
+- [ ] Throttle the network in DevTools. Search for `RUNX1`. While the spinner is visible, replace the query with `1:1000000-1000500` and press **Enter**. The spinner clears and the late result never moves the view.
+- [ ] Check that the ideogram marker is visible. Click the gray **TSV check** band. Expect **Demo** with exactly two comments, **First** and **Second**.
+- [ ] Close the panel, press **Ctrl + Right** and return to `1:1000000-1000500` before chromosome 2 finishes loading. After all requests finish, check that the band and coverage still match the original view. Turn off throttling.
 
 ### Context menus
 
@@ -324,15 +345,13 @@ Is content correctly displayed in the context menus for the different band track
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/update_checklist/mimis_annots.PNG" width=400 alt="Mimis side menu">
 
-- [ ] Variant bands. Does the content look sane?
-- [ ] Gene bands. Does the content look sane?
-- [ ] Sample annotation bands. Does the content look sane?
+- [ ] Compare a variant's range and **Genotype call** with Scout. Use a known phased call if available. For the same subtype, `0|1` and `1|0` use the `0/1` color and `1|1` uses the `1/1` color.
+- [ ] Click a gene band. Check the gene name, transcript ID and MANE or Ensembl canonical status against the loaded reference.
 
 ### Navigation
 
 - [ ] Panning (arrow buttons, left/right arrow keys, space + drag)
 - [ ] Zooming (zoom buttons, up/down arrow keys, shift + drag, shift + click, control + click)
-- [ ] Direct navigation (writing a chromosome + region in the search box)
 - [ ] Clicking the overview chart
 - [ ] Clicking bands in the chromosome ideogram (top track)
 - [ ] Tracks can be expanded / collapse by right click
@@ -363,7 +382,9 @@ Is content correctly displayed in the context menus for the different band track
 - [ ] Track settings
   - [ ] Open a dot track menu by clicking its label
   - [ ] Hide the track.
-  - [ ] Navigate to the settings side menu. Unhide the track.
+  - [ ] Change chromosomes, then show the track again. Its data should match the new chromosome.
+- [ ] If more than 20 tracks are available, scroll past the first 20 in **Annotation sources** without typing. Select a later source and verify its track appears.
+- [ ] Under **Toggle advanced settings → Screenshot display names**, apply and clear an alias. Labels update promptly and the **Samples** picker stays responsive.
 - [ ] Adding / removing samples
   - [ ] In the settings menu, try removing a sample. The corresponding tracks should be removed.
   - [ ] In the settings menu, try adding a sample. The corresponding tracks should be added at the bottom of the tracks.
@@ -378,7 +399,7 @@ Is content correctly displayed in the context menus for the different band track
   - [ ] Expand / collapse annotation tracks and the gene track
   - [ ] Change the variant threshold
   - [ ] Refresh the page. These settings should persist.
-- [ ] Update the "Main sample" and press refresh updates the overview chart label and data
+- [ ] In the trio, switch **Main sample** from HG002 to a parent and click **Apply main sample selection**. Check that the overview labels, BAF and coverage all follow the parent.
 
 Export, reset and import of profile
 
@@ -391,7 +412,7 @@ Export, reset and import of profile
 - [ ] Coverage for all chromosomes is shown correctly
 - [ ] Sample annotation for chromosomes is shown correctly
 - [ ] Updates to coverage Y max / min are reflected
-- [ ] Updates to the main sample updates the label and the data
+- [ ] Switch **Main sample** back to HG002. Its label, coverage and gray band on chromosome 1 should return together. Switch to a parent and back quickly. All three should still match HG002.
 - [ ] Zooming is *not* reflected in the chromosome view
 - [ ] Browser zooming changes y-axis of tracks but does not distort the x-distribution of the data
 

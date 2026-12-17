@@ -1,15 +1,8 @@
 # Configuration of Gens
 
-Gens can be configured using environment variables, a dotfile or with a separate toml file. To use a custom toml, specify the path to the file with the environment variable CONFIG_FILE.
+Set `CONFIG_FILE` to the path of a custom TOML file to override the defaults in `gens/config.toml`. Environment variables take precedence over both files.
 
-The configs are read in the following priority order,
-
-1.	Environment variables
-2.	Dotfile
-3.	Custom toml
-4.	Default configuration (stored in config.toml)
-
-Example of how to use environment variables in combination with docker.
+To set the database connection in Docker Compose, use an environment variable.
 
 ```yaml
 services:
@@ -18,7 +11,7 @@ services:
       - GENS_DB__CONNECTION=mongodb://mongodb:27017/gens
 ```
 
-Example of how-to setup Gens with a custom configuration in a docker environment.
+To use a custom TOML file, mount it and set `CONFIG_FILE` to its path inside the container.
 
 ```yaml
 services:
@@ -29,9 +22,9 @@ services:
       - ./user.conf.toml:/home/worker/user.conf.toml
 ```
 
-### Example config file
+## Example config file
 
-```
+```toml
 variant_url = "http://localhost:8000/scout"
 authentication = "oauth"
 auth_user_db = "gens"
@@ -53,33 +46,34 @@ secret = "secret"
 discovery_url = "https://oidc.example.org/.well-known/openid-configuration"
 
 [default_profile_paths]
-"proband+relative" = "profiles/proband_relative.json"
+"proband+relative" = "example_profiles/Gens_Trio-default-settings.json"
 ```
 
 ## Options
 
-Configuration options. Note that double underscores (`__`) are used to denote sub-categories, such as **gens_db** and **oauth**, when using environment variables. For example, the environment variable name for configuring Gens mongodb connection is `GENS_DB__CONNECTION` (`<SUB-CATEGORY>__<VARIABLE>`).
+Use a double underscore in environment variables for nested settings. For example, `GENS_DB__CONNECTION` sets `gens_db.connection`.
 
 - **variant_url**, base URL to Scout.
 - **authentication**, authentication method "oauth", "ldap", "simple", "disabled"
 - **auth_user_db**, database used for login user lookups: "gens" (default) or "variant" (Scout db via `variant_db` config)
 - **auth_user_collection**, collection used for login user lookups (default: "user")
 - **gens_api_url**, base URL for the Gens API (for example `http://localhost:5000/api/`)
-- **main_sample_types**, sample types handled as the "main" sample for multi-sample cases. I.e. the sample displayed in the overview plot and multi-chromosome view.
+- **main_sample_types** puts the first matching sample at the top of the list. The viewer still prefers a `proband` or `tumor` as the [main sample](../user_guide/multi_chromosomes_view.md). If neither is present, it uses the first sample.
 - **session_cookie_name**, Flask session cookie name (default: `gens_session`). Set this to an app-specific value when multiple Flask apps share the same host.
 - **remember_cookie_name**, Flask-Login remember cookie name (default: `gens_remember_me`). Set this to an app-specific value when multiple Flask apps share the same host.
-- **default_profile_paths**, mapping from profile type to default profile JSON. Profile types are calculated by the unique and sorted `sample_type` values joined by `+`. Values are paths to JSON files relative to the config file.
+- **login_session_lifetime** sets both the Flask session lifetime and the remember-me cookie duration. The default is one day (`86400` seconds).
+- **default_profile_paths** maps each [profile key](../user_guide/settings.md#save-and-restore-a-layout) to a JSON file. The key joins the distinct sample types in alphabetical order with `+`. Gens resolves relative paths against the built-in config directory first, then the custom config directory.
 
 `authentication = "simple"` requires users to log in with email only. Access is granted only if that email exists in the configured auth user database/collection. Only meant to use for testing.
 
 **gens_db**
 
-- **connection**, mongodb conneciton string
+- **connection**, MongoDB connection string
 - **database**, optional database name. Can also be in connection string
 
 **variant_db**
 
-- **connection**, mongodb connection string
+- **connection**, MongoDB connection string
 - **database**, optional database name. Can also be in connection string
 
 **ldap**
@@ -89,20 +83,17 @@ Configuration options. Note that double underscores (`__`) are used to denote su
   For email-based login where LDAP DN uses `uid`, use:
   `uid={uid},ou=people,dc=example,dc=com`
 
+### Scout variant tracks
+
+Check that the Gens sample and the Scout case use the same genome build. The variant lookup uses the case, sample and genomic region without comparing genome builds.
+
 ## User management CLI
 
-Use the CLI to manage users in the Gens user collection:
+These commands manage users in the Gens user collection.
 
 ```bash
-# List users
 gens users list
-
-# Create user
 gens users create --email user@example.com --name "Example User"
-
-# Show one user
 gens users show --email user@example.com
-
-# Delete user
 gens users delete --email user@example.com --force
 ```
