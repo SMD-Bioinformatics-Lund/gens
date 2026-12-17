@@ -36,7 +36,7 @@
 
 ## Changelog
 - For every task that changes the repository, add or update an entry in `CHANGELOG.md` without waiting for a separate request. Use the appropriate `Added`, `Changed`, or `Fixed` section under the upcoming release.
-- Use the format `* Text [#PR](https://github.com/SMD-Bioinformatics-Lund/gens/pull/PR)`. Replace `Text` with a concise summary and both instances of `PR` with the pull request number when known.
+- Use the format `- Text [#PR](https://github.com/SMD-Bioinformatics-Lund/gens/pull/PR)`. Replace `Text` with a concise summary and both instances of `PR` with the pull request number when known.
 
 ## Commit & Pull Request Guidelines
 - Commits use short, present-tense summaries (recent history favors concise descriptions over Conventional Commits).
