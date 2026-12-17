@@ -35,7 +35,8 @@
 - Add coverage when touching logic-heavy modules; aim to keep or improve existing coverage thresholds (`pyproject.toml` configures coverage paths).
 
 ## Changelog
-- For every task that changes the repository, add or update an entry in `CHANGELOG.md` without waiting for a separate request. Use the appropriate `Added`, `Changed`, or `Fixed` section under the upcoming release.
+- Edits to the testing checklist (`docs/update_checklist.md`) do not need a changelog entry.
+- For all other repository changes, add or update an entry in `CHANGELOG.md` without waiting for a separate request. Use the appropriate `Added`, `Changed`, or `Fixed` section under the upcoming release.
 - Use the format `- Text [#PR](https://github.com/SMD-Bioinformatics-Lund/gens/pull/PR)`. Replace `Text` with a concise summary and both instances of `PR` with the pull request number when known.
 
 ## Commit & Pull Request Guidelines

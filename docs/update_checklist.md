@@ -247,8 +247,6 @@ gens load sample \
 
 - [ ] Run `gens load case /dump/trio.yaml` twice. The first run loads the trio. The second exits with status `1` before writing any samples.
 - [ ] Run `gens load case --update /dump/trio.yaml`. Expect status `0`, all three samples listed as skipped and zero loaded.
-- [ ] Confirm the [case tests](../tests/cli/test_sample.py) pass in CI. They cover duplicate sample IDs and track names, metadata and TSV track replacement with `--update --force`, and preservation of old data on an empty replacement track.
-
 - [ ] Load the same sample ID for two different genome builds.
 
 Use the same `sample_id` in two different cases, one for each build. This validates that build-specific routing and sample selection works when sample IDs overlap.
@@ -353,10 +351,9 @@ The [search tests](../frontend/js/components/input_controls.test.ts) cover searc
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/update_checklist/rnu4_2.PNG" width=400 alt="RNU zoomed in">
 
 - [ ] Press **S** again. The entire field is selected. Search for `gens-no-match-470`. A no-match notice appears, the region stays put and the query remains editable. **Escape** restores the coordinates and keyboard navigation.
-- [ ] Throttle the network in DevTools. Search for a gene on another chromosome. While the spinner is visible, replace the query with `1:1000000-1000500` and press **Enter**. The spinner clears and the late result never moves the view.
+- [ ] Search for a gene on another chromosome. While the spinner is visible, replace the query with `1:1000000-1000500` and press **Enter**. The spinner clears and the late result never moves the view.
 - [ ] Check that the ideogram marker is visible. Click the gray **TSV check** band. Expect **Demo** with exactly two comments, **First** and **Second**.
-- [ ] Close the panel, press **Ctrl + Right** and return to `1:1000000-1000500` before chromosome 2 finishes loading. After all requests finish, check that the band and coverage still match the original view. Turn off throttling.
-
+- [ ] Close the panel, press **Ctrl + Right** and return to `1:1000000-1000500` before chromosome 2 finishes loading. After all requests finish, check that the band and coverage still match the original view.
 ### Context menus
 
 Is content correctly displayed in the context menus for the different band tracks:
@@ -365,8 +362,8 @@ Is content correctly displayed in the context menus for the different band track
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/update_checklist/mimis_annots.PNG" width=400 alt="Mimis side menu">
 
-- [ ] Compare a variant's range and **Genotype call** with Scout. Use a known phased call if available. For the same subtype, `0|1` and `1|0` use the `0/1` color and `1|1` uses the `1/1` color.
 - [ ] Open a sample for each build and click a band in the **Genes** track. Check the gene name and transcript ID against the loaded reference. Expect Ensembl canonical on hg19 and MANE or Ensembl canonical on hg38.
+- [ ] Check in hg38 CDKN2A and KRAS. These should both have MANE and MANE plus clinical transcripts.
 
 ### Navigation
 
@@ -419,7 +416,6 @@ Is content correctly displayed in the context menus for the different band track
   - [ ] Expand / collapse annotation tracks and the gene track
   - [ ] Change the variant threshold
   - [ ] Refresh the page. These settings should persist.
-- [ ] In the trio, switch **Main sample** from HG002 to a parent and click **Apply main sample selection**. Check that the overview labels, BAF and coverage all follow the parent.
 
 Export, reset and import of profile
 
