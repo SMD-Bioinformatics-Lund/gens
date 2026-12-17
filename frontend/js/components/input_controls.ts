@@ -11,7 +11,7 @@ import {
   STYLE,
 } from "../constants";
 import { GensSession } from "../state/gens_session";
-import { getPan } from "../util/navigation";
+import { getPan, parseRegionDesignation } from "../util/navigation";
 import { clampRange, rangeSize } from "../util/utils";
 
 const style = STYLE.regionSearch;
@@ -336,6 +336,15 @@ export class InputControls extends HTMLElement {
     this.setSearchStatus("");
   }
 
+  private getSearchChromSize(chrom: string): number | null {
+    const size = this.session.pos.getChromSize(chrom);
+    if (!Number.isSafeInteger(size) || size < CHROMOSOME_START) {
+      this.setSearchStatus(`Chromosome ${chrom} is not supported.`);
+      return null;
+    }
+    return size;
+  }
+
   private async search() {
     this.focusSearch();
     this.resetSearch();
@@ -345,12 +354,27 @@ export class InputControls extends HTMLElement {
       return;
     }
     if (query.includes(":")) {
-      const [chrom, coords] = query.split(":");
-      const range = coords.split("-").map((val) => parseInt(val)) as Rng;
-      this.goToRegion(chrom as Chromosome, range);
+      const region = parseRegionDesignation(query);
+      if (!region) {
+        this.setSearchStatus(
+          "Use chromosome:start-end, for example 1:100-200.",
+        );
+        return;
+      }
+      const { chrom, start, end } = region;
+      const size = this.getSearchChromSize(chrom);
+      if (size === null) return;
+      if (start < CHROMOSOME_START || start >= end || end > size) {
+        this.setSearchStatus(
+          `Enter an increasing range from ${CHROMOSOME_START} to ${size}.`,
+        );
+        return;
+      }
+      this.goToRegion(chrom as Chromosome, [start, end]);
       return;
     }
     if (CHROMOSOMES.includes(query as Chromosome)) {
+      if (this.getSearchChromSize(query) === null) return;
       this.goToRegion(query as Chromosome);
       return;
     }
@@ -373,11 +397,8 @@ export class InputControls extends HTMLElement {
     }
 
     const chrom = result.chromosome;
-    const chromSize = this.session.pos.getChromSize(chrom);
-    if (!Number.isSafeInteger(chromSize) || chromSize < CHROMOSOME_START) {
-      this.setSearchStatus(`Chromosome ${chrom} is not supported.`);
-      return;
-    }
+    const chromSize = this.getSearchChromSize(chrom);
+    if (chromSize === null) return;
 
     const range = extendRange([result.start, result.end]);
     this.goToRegion(

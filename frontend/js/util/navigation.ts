@@ -1,5 +1,3 @@
-import { CHROMOSOMES } from "../constants";
-
 export function getPan(
   viewRange: [number, number],
   direction = "left",
@@ -22,23 +20,11 @@ export function getPan(
   return [newStartX, newEndX];
 }
 
-// parse chromosomal region designation string
-// return chromosome, start and end position
-// eg 1:12-220 --> 1, 12 220
-// 1: --> 1, null, null
-// 1 --> 1, null, null
-export function parseRegionDesignation(regionString) {
-  if (regionString.includes(":")) {
-    const [chromosome, position] = regionString.split(":");
-    // verify chromosome
-    if (!CHROMOSOMES.includes(chromosome)) {
-      throw new Error(`${chromosome} is not a valid chromosome`);
-    }
-    let [start, end] = position.split("-");
-    start = parseInt(start);
-    end = parseInt(end);
-    return { chrom: chromosome, start: start, end: end };
-  }
+export function parseRegionDesignation(query: string) {
+  const match = /^([^:]+):(\d+)-(\d+)$/.exec(query);
+  if (!match) return null;
+  const [, chrom, start, end] = match;
+  return { chrom, start: Number(start), end: Number(end) };
 }
 
 export function zoomIn(

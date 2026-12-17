@@ -22,6 +22,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 ### Fixed
 
 * Show the initial coordinates and keep searches active while tracks load. If a match is on an unsupported chromosome, show a notice and keep the current view. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
+* Show a notice for invalid search coordinates and keep the current region and viewer mode unchanged. [#PR](https://github.com/SMD-Bioinformatics-Lund/gens/pull/PR)
 
 - Use the selected main sample consistently in the overview and multi-chromosome coverage and sample annotation tracks. [#765](https://github.com/SMD-Bioinformatics-Lund/gens/pull/765)
 - Keep delayed responses from an earlier view from overwriting the current track data. [#768](https://github.com/SMD-Bioinformatics-Lund/gens/pull/768)
