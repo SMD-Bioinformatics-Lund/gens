@@ -20,7 +20,8 @@
 
 ## Constants
 
-- Define shared frontend constants in `frontend/js/constants.ts` and shared Python constants in `gens/constants.py`. Import existing named values at call sites.
+- Define shared frontend constants in `frontend/js/constants.ts` and shared Python constants in `gens/constants.py`. Use these files for fixed values with domain or UI meaning even if used only once. Reuse existing named constants in code and tests.
+- Keep component-specific frontend styles under `STYLE` in `frontend/js/constants.ts`. Name values for their purpose and include units where useful, such as `expectedRegionChars` for the expected length of a coordinate string or `SEARCH_TOOLTIP_DURATION_MS` for tooltip timing.
 - Use established domain modules for constants they own, such as MongoDB collection names in `gens/db/collections.py`. Keep configurable defaults in `gens/config.py` or `gens/config.toml`.
 
 ## Testing Guidelines

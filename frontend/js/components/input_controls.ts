@@ -1,14 +1,19 @@
 import {
+  ANIM_TIME,
+  CHROMOSOME_START,
   CHROMOSOMES,
   COLORS,
   ICONS,
   SEARCH_PAD_FRAC,
+  SEARCH_TOOLTIP_DURATION_MS,
   SIZES,
+  STYLE,
 } from "../constants";
 import { GensSession } from "../state/gens_session";
 import { getPan } from "../util/navigation";
 import { clampRange, rangeSize } from "../util/utils";
 
+const style = STYLE.regionSearch;
 const template = document.createElement("template");
 template.innerHTML = String.raw`
   <style>
@@ -31,8 +36,8 @@ template.innerHTML = String.raw`
       position: relative;
     }
     #region-field {
-      width: 22ch;
-      height: 20px;
+      width: ${style.expectedRegionChars}ch;
+      height: ${style.fieldHeightPx}px;
     }
     #search-status {
       display: block;
@@ -40,27 +45,32 @@ template.innerHTML = String.raw`
       top: calc(100% + ${SIZES.l}px);
       right: 0;
       width: max-content;
-      max-width: 32ch;
+      max-width: ${style.tooltipMaxWidthCh}ch;
       overflow-wrap: anywhere;
       font-weight: normal;
-      line-height: 1.4;
-      box-shadow: 0 2px 6px #0003;
+      line-height: ${style.tooltipLineHeight};
+      box-shadow: ${style.tooltipShadow};
       pointer-events: none;
       opacity: 0;
     }
     #search-status::before {
       content: "";
       position: absolute;
-      right: 13px;
-      top: -4px;
-      width: 8px;
-      height: 8px;
+      right: ${style.arrowRightPx}px;
+      top: -${style.arrowSizePx / 2}px;
+      width: ${style.arrowSizePx}px;
+      height: ${style.arrowSizePx}px;
       background: inherit;
-      transform: rotate(45deg);
+      transform: rotate(${style.arrowRotationDeg}deg);
     }
     #search-status[data-show],
-    #region-search:hover #search[aria-busy="false"] + #search-status:not(:empty) {
+    #region-search:hover #search-status[data-kind="notice"]:not(:empty) {
       opacity: 1;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #search-status[data-kind="match"]:not([data-show]) {
+        transition: opacity ${ANIM_TIME.medium}ms ease-out;
+      }
     }
     #logo-part {
       display: flex;
@@ -90,7 +100,7 @@ template.innerHTML = String.raw`
           <span class='logo'></span>
         </div>
       </a>
-      <header-info id="header-info" style="padding-left: 4px"></header-info>
+      <header-info id="header-info" style="padding-left: ${SIZES.xs}px"></header-info>
     </div>
 
     <div id="input-controls-center">
@@ -283,8 +293,13 @@ export class InputControls extends HTMLElement {
     );
   }
 
-  private setSearchStatus(message: string, busy = false) {
+  private setSearchStatus(
+    message: string,
+    kind: "searching" | "match" | "notice" = "notice",
+  ) {
     window.clearTimeout(this.statusTimer);
+    const busy = kind === "searching";
+    this.searchStatus.dataset.kind = kind;
     this.searchStatus.textContent = message;
     this.searchButton.title = message ? "" : "Run search";
     this.searchButton.setAttribute("aria-busy", String(busy));
@@ -297,7 +312,7 @@ export class InputControls extends HTMLElement {
     if (show) {
       this.statusTimer = window.setTimeout(
         () => this.searchStatus.removeAttribute("data-show"),
-        3000,
+        SEARCH_TOOLTIP_DURATION_MS[kind],
       );
     }
   }
@@ -326,7 +341,7 @@ export class InputControls extends HTMLElement {
     }
 
     const id = this.searchId;
-    this.setSearchStatus("Searching…", true);
+    this.setSearchStatus("Searching…", "searching");
     let result: ApiSearchResult | null;
     try {
       result = await this.onSearch(query);
@@ -346,9 +361,9 @@ export class InputControls extends HTMLElement {
     const range = extendRange([result.start, result.end]);
     this.goToRegion(
       chrom,
-      clampRange(range, 1, this.session.pos.getChromSize(chrom)),
+      clampRange(range, CHROMOSOME_START, this.session.pos.getChromSize(chrom)),
     );
-    this.setSearchStatus(`Match for “${query}”`);
+    this.setSearchStatus(`Match for “${query}”`, "match");
   }
 
   private goToRegion(chrom: Chromosome, range?: Rng) {
@@ -378,7 +393,7 @@ export class InputControls extends HTMLElement {
 
   panLeft() {
     const currRange = this.session.pos.getXRange();
-    const newXRange = getPan(currRange, "left", 1);
+    const newXRange = getPan(currRange, "left", CHROMOSOME_START);
     this.onPositionChange(newXRange);
   }
 
@@ -393,7 +408,10 @@ export class InputControls extends HTMLElement {
   }
 
   resetZoom() {
-    const xRange = [1, this.session.pos.getCurrentChromSize()] as Rng;
+    const xRange = [
+      CHROMOSOME_START,
+      this.session.pos.getCurrentChromSize(),
+    ] as Rng;
     this.onPositionChange(xRange);
   }
 

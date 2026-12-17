@@ -14,7 +14,12 @@ export const ZOOM_STEPS = {
   C: 500 * 10 ** 3,
 };
 
+export const CHROMOSOME_START = 1;
 export const SEARCH_PAD_FRAC = 0.02;
+export const SEARCH_TOOLTIP_DURATION_MS = {
+  match: 2000,
+  notice: 3000,
+};
 
 // This is hard-coded for Scout at the moment. Will have to think about how to generalize
 // when we get to that point
@@ -152,6 +157,17 @@ export const VARIANT_COLORS = {
 // FIXME: First step is to gather all constants here
 // FIXME: Then, the content below should be homogenized
 export const STYLE = {
+  regionSearch: {
+    // Allow for a two-digit chromosome and two nine-digit positions, e.g. 10:100000000-110000000.
+    expectedRegionChars: 22,
+    fieldHeightPx: 20,
+    tooltipMaxWidthCh: 32,
+    tooltipLineHeight: 1.4,
+    tooltipShadow: "0 2px 6px #0003",
+    arrowSizePx: SIZES.m,
+    arrowRightPx: 13,
+    arrowRotationDeg: 45,
+  },
   menu: {
     backgroundColor: COLORS.white,
     borderColor: COLORS.lightGray,

@@ -1,3 +1,4 @@
+import { SEARCH_TOOLTIP_DURATION_MS } from "../constants";
 import { GensSession } from "../state/gens_session";
 import { SessionPosition } from "../state/session_helpers/session_position";
 import { InputControls } from "./input_controls";
@@ -67,7 +68,9 @@ test("Enter swaps the search icon for a spinner and briefly shows the match", as
   expect(status.hasAttribute("data-show")).toBe(true);
   expect(button.querySelector(".fa-search")).not.toBeNull();
   expect(button.getAttribute("aria-busy")).toBe("false");
-  jest.advanceTimersByTime(3000);
+  jest.advanceTimersByTime(SEARCH_TOOLTIP_DURATION_MS.match - 1);
+  expect(status.hasAttribute("data-show")).toBe(true);
+  jest.advanceTimersByTime(1);
   expect(status.hasAttribute("data-show")).toBe(false);
 });
 
@@ -101,7 +104,11 @@ test("a missed search remains available on hover until dismissed", async () => {
   input.value = "unknown";
   button.click();
   await Promise.resolve();
-  jest.advanceTimersByTime(3000);
+  jest.advanceTimersByTime(SEARCH_TOOLTIP_DURATION_MS.match);
+  expect(status.hasAttribute("data-show")).toBe(true);
+  jest.advanceTimersByTime(
+    SEARCH_TOOLTIP_DURATION_MS.notice - SEARCH_TOOLTIP_DURATION_MS.match,
+  );
   expect(status.hasAttribute("data-show")).toBe(false);
   expect(status.textContent).toBe("Search did not find any matches");
 
