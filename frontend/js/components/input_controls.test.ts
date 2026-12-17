@@ -45,23 +45,30 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test("Enter shows progress and briefly links the query to the new coordinates", async () => {
+test("Enter swaps the search icon for a spinner and briefly shows the match", async () => {
   jest.useFakeTimers();
   const { controls, search, input, button, status } = setup();
   search.mockResolvedValue(match);
   input.value = "DEMO";
-  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  input.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  );
   controls.render({ resized: true });
   expect(input.value).toBe("DEMO");
   expect(status.textContent).toBe("Searching…");
+  expect(status.hasAttribute("data-show")).toBe(false);
+  expect(button.querySelector(".fa-spinner.fa-spin")).not.toBeNull();
+  expect(button.querySelector(".fa-search")).toBeNull();
   expect(button.getAttribute("aria-busy")).toBe("true");
 
   await Promise.resolve();
   expect(input.value).toBe("2:4990-6010");
   expect(status.textContent).toBe("Match for “DEMO”");
+  expect(status.hasAttribute("data-show")).toBe(true);
+  expect(button.querySelector(".fa-search")).not.toBeNull();
   expect(button.getAttribute("aria-busy")).toBe("false");
   jest.advanceTimersByTime(3000);
-  expect(status.textContent).toBe("");
+  expect(status.hasAttribute("data-show")).toBe(false);
 });
 
 test("a miss and a failed retry keep the query editable and the view unchanged", async () => {
@@ -72,15 +79,37 @@ test("a miss and a failed retry keep the query editable and the view unchanged",
   input.value = "unknown";
   button.click();
   await Promise.resolve();
-  expect(status.textContent).toBe("No match found.");
+  expect(status.textContent).toBe("Search did not find any matches");
+  expect(status.hasAttribute("data-show")).toBe(true);
+  expect(button.querySelector(".fa-search")).not.toBeNull();
   button.click();
+  expect(status.hasAttribute("data-show")).toBe(false);
   await Promise.resolve();
   expect(status.textContent).toBe("Search failed. Try again.");
+  expect(status.hasAttribute("data-show")).toBe(true);
   expect(button.getAttribute("aria-busy")).toBe("false");
   expect(input.value).toBe("unknown");
   expect(pos.getRegion()).toEqual({ chrom: "1", start: 1, end: 2000 });
   input.dispatchEvent(new Event("input"));
   expect(status.textContent).toBe("");
+});
+
+test("a missed search remains available on hover until dismissed", async () => {
+  jest.useFakeTimers();
+  const { search, input, button, status } = setup();
+  search.mockResolvedValue(null);
+  input.value = "unknown";
+  button.click();
+  await Promise.resolve();
+  jest.advanceTimersByTime(3000);
+  expect(status.hasAttribute("data-show")).toBe(false);
+  expect(status.textContent).toBe("Search did not find any matches");
+
+  button.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+  );
+  expect(status.textContent).toBe("");
+  expect(input.value).toBe("unknown");
 });
 
 test("a late failure cannot replace a newer match", async () => {

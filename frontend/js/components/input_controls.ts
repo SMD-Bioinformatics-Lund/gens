@@ -1,7 +1,6 @@
 import {
   CHROMOSOMES,
   COLORS,
-  FONT_SIZE,
   ICONS,
   SEARCH_PAD_FRAC,
   SIZES,
@@ -28,9 +27,6 @@ template.innerHTML = String.raw`
       align-items: center;
       gap: ${SIZES.m}px;
     }
-    #input-controls-center, #input-controls-right {
-      padding-bottom: 16px;
-    }
     #region-search {
       position: relative;
     }
@@ -39,13 +35,32 @@ template.innerHTML = String.raw`
       height: 20px;
     }
     #search-status {
+      display: block;
       position: absolute;
-      inset: 100% 0 auto;
-      font-size: ${FONT_SIZE.medium}px;
-      line-height: 16px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      top: calc(100% + ${SIZES.l}px);
+      right: 0;
+      width: max-content;
+      max-width: 32ch;
+      overflow-wrap: anywhere;
+      font-weight: normal;
+      line-height: 1.4;
+      box-shadow: 0 2px 6px #0003;
+      pointer-events: none;
+      opacity: 0;
+    }
+    #search-status::before {
+      content: "";
+      position: absolute;
+      right: 13px;
+      top: -4px;
+      width: 8px;
+      height: 8px;
+      background: inherit;
+      transform: rotate(45deg);
+    }
+    #search-status[data-show],
+    #region-search:hover #search[aria-busy="false"] + #search-status:not(:empty) {
+      opacity: 1;
     }
     #logo-part {
       display: flex;
@@ -97,10 +112,10 @@ template.innerHTML = String.raw`
       <div id="region-search">
         <input onFocus='this.select();' id='region-field' type='text' class="text-input"
           aria-label="Region, gene or annotation" aria-describedby="search-status">
-        <button title="Run search" id="search" class='button pan'>
-          <span class="fas ${ICONS.search}"></span>
+        <button aria-label="Run search" aria-describedby="search-status" id="search" class='button pan'>
+          <span class="fas ${ICONS.search}" aria-hidden="true"></span>
         </button>
-        <span id="search-status" role="status"></span>
+        <span id="search-status" class="tooltip" role="status"></span>
       </div>
       <button title="Toggle marker mode" id="toggle-marker" class='button pan'>
         <span class="fas ${ICONS.marker}"></span>
@@ -141,7 +156,7 @@ export class InputControls extends HTMLElement {
   private searchButton: HTMLButtonElement;
   private searchStatus: HTMLSpanElement;
   private searchId = 0;
-  private matchTimer: number;
+  private statusTimer: number;
   private displayedRegion: string;
   private infoWarningBadge: HTMLSpanElement;
 
@@ -254,25 +269,41 @@ export class InputControls extends HTMLElement {
 
     this.searchButton.addEventListener("click", () => this.search());
     this.regionField.addEventListener("input", () => this.resetSearch());
-    this.regionField.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        this.searchButton.click();
-      }
-    });
+    this.querySelector("#region-search").addEventListener(
+      "keydown",
+      (e: KeyboardEvent) => {
+        if (e.key === "Escape" && this.searchStatus.textContent) {
+          e.stopPropagation();
+          this.resetSearch();
+        } else if (e.key === "Enter" && e.target === this.regionField) {
+          e.preventDefault();
+          this.searchButton.click();
+        }
+      },
+    );
   }
 
   private setSearchStatus(message: string, busy = false) {
+    window.clearTimeout(this.statusTimer);
     this.searchStatus.textContent = message;
+    this.searchButton.title = message ? "" : "Run search";
     this.searchButton.setAttribute("aria-busy", String(busy));
     this.searchButton.querySelector("span").className = busy
       ? `fas ${ICONS.spinner} fa-spin`
       : `fas ${ICONS.search}`;
+
+    const show = !!message && !busy;
+    this.searchStatus.toggleAttribute("data-show", show);
+    if (show) {
+      this.statusTimer = window.setTimeout(
+        () => this.searchStatus.removeAttribute("data-show"),
+        3000,
+      );
+    }
   }
 
   private resetSearch() {
     this.searchId++;
-    window.clearTimeout(this.matchTimer);
     this.setSearchStatus("");
   }
 
@@ -307,7 +338,7 @@ export class InputControls extends HTMLElement {
     }
     if (id !== this.searchId) return;
     if (result == null) {
-      this.setSearchStatus("No match found.");
+      this.setSearchStatus("Search did not find any matches");
       return;
     }
 
@@ -318,7 +349,6 @@ export class InputControls extends HTMLElement {
       clampRange(range, 1, this.session.pos.getChromSize(chrom)),
     );
     this.setSearchStatus(`Match for “${query}”`);
-    this.matchTimer = window.setTimeout(() => this.setSearchStatus(""), 3000);
   }
 
   private goToRegion(chrom: Chromosome, range?: Rng) {
