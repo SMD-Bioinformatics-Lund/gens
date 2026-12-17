@@ -247,6 +247,9 @@ export async function initCanvases({
     () => gensTracks.focus({ preventScroll: true }),
   );
 
+  // Record the starting region so the first viewer render preserves pending searches.
+  inputControls.render({});
+
   await gensTracks.initializeTrackView(
     render,
     session.pos.getChromSizes(),

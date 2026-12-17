@@ -242,9 +242,6 @@ export class InputControls extends HTMLElement {
     } else {
       this.infoWarningBadge.classList.remove("visible");
     }
-
-    // Establish the starting region before searches can run while tracks load.
-    this.render({});
   }
 
   connectedCallback() {

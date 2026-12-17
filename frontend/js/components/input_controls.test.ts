@@ -40,6 +40,7 @@ function setup(overview = false) {
     (settings) => controls.render(settings),
     false,
   );
+  controls.render({});
   const input = controls.querySelector("input");
   const button = controls.querySelector<HTMLButtonElement>("#search");
   const status = controls.querySelector('[role="status"]');
