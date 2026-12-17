@@ -97,6 +97,43 @@ test("a match on an unsupported chromosome keeps the current view and query", as
   expect(status.textContent).toBe("Chromosome MT is not supported.");
 });
 
+test.each([
+  "MT:1-100",
+  "1:100-",
+  "1:100-200bp",
+  "1:100-200-300",
+  "1:0-100",
+  "1:100-100",
+  "1:200-100",
+  "1:100-2001",
+])("rejects %s without leaving the overview", (query) => {
+  const { input, button, status, pos, session, search } = setup(true);
+  const original = pos.getRegion();
+  input.value = query;
+  button.click();
+
+  expect(pos.getRegion()).toEqual(original);
+  expect(session.getChromViewActive()).toBe(true);
+  expect(search).not.toHaveBeenCalled();
+  expect(input.value).toBe(query);
+  expect(document.activeElement).toBe(input);
+  expect(status.getAttribute("data-kind")).toBe("notice");
+  expect(status.hasAttribute("data-show")).toBe(true);
+});
+
+test("accepts the target chromosome's full range after an invalid search", () => {
+  const { input, button, status, pos, session } = setup(true);
+  input.value = "MT:1-100";
+  button.click();
+  expect(status.textContent).toBe("Chromosome MT is not supported.");
+
+  input.value = "2:1-10000";
+  button.click();
+  expect(pos.getRegion()).toEqual({ chrom: "2", start: 1, end: 10000 });
+  expect(session.getChromViewActive()).toBe(false);
+  expect(status.textContent).toBe("");
+});
+
 test("a miss and a failed retry keep the query editable and the view unchanged", async () => {
   const { search, input, button, status, pos } = setup();
   search

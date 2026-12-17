@@ -24,6 +24,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 - On hg38, label MANE Select and MANE Plus Clinical transcripts when both are available for a gene. [#769](https://github.com/SMD-Bioinformatics-Lund/gens/pull/769)
 - Show the initial coordinates and keep searches active while tracks load. If a match is on an unsupported chromosome, show a notice and keep the current view. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
+- Show a notice for invalid search coordinates and keep the current region and viewer mode unchanged. [#780](https://github.com/SMD-Bioinformatics-Lund/gens/pull/780)
 - Use the selected main sample consistently in the overview and multi-chromosome coverage and sample annotation tracks. [#765](https://github.com/SMD-Bioinformatics-Lund/gens/pull/765)
 - Keep delayed responses from an earlier view from overwriting the current track data. [#768](https://github.com/SMD-Bioinformatics-Lund/gens/pull/768)
 - Normalize chromosome names in global and sample annotation TSVs (for example, `chr1` becomes `1`), use grey for blank or `.` colors, and skip empty comments. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
