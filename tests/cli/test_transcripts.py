@@ -71,31 +71,62 @@ def test_load_transcripts_confirms_replacement(
     )
 
     args = ["transcripts", "-b", "38", "--file", str(gtf), "--mane", str(mane)]
+    coll = db.get_collection(TRANSCRIPTS_COLLECTION)
+    other = {"genome_build": GenomeBuild.HG37, "transcript_id": "other"}
+    coll.insert_one(other)
     runner = CliRunner()
     result = runner.invoke(cli_load.load, args)
     assert result.exit_code == 0, result.output
 
-    coll = db.get_collection(TRANSCRIPTS_COLLECTION)
-
-    assert coll.count_documents({}) == 1
-    rec = coll.find_one({})
+    assert coll.count_documents({}) == 2
+    rec = coll.find_one({"genome_build": GenomeBuild.HG38})
     assert rec is not None
     assert rec["transcript_id"] == "t1"
     assert rec["gene_name"] == "GENE1"
     assert rec["hgnc_id"] == "1"
     assert rec["refseq_id"] == "rs1"
-    assert rec["mane"] == "MANE Select"
+    assert rec["mane"] == MANE_SELECT
 
-    declined = runner.invoke(cli_load.load, args, input="n\n")
-    assert declined.exit_code == 1, declined.output
-    assert "Replace the existing GRCh38 transcripts?" in declined.output
-    assert "Finished loading" not in declined.output
-    assert list(coll.find()) == [rec]
-
+    db.updates.update_one(
+        {"track": TRANSCRIPTS_COLLECTION}, {"$set": {"timestamp": None}}
+    )
+    gtf.write_text(_gtf_transcript("new"))
     accepted = runner.invoke(cli_load.load, args, input="y\n")
     assert accepted.exit_code == 0, accepted.output
-    assert coll.count_documents({}) == 1
-    assert coll.find_one({"_id": rec["_id"]}) is None
+    assert "Replace the existing GRCh38 transcripts? [y/N]" in accepted.output
+    assert coll.find_one({"genome_build": GenomeBuild.HG37}) == other
+    records = coll.find({"genome_build": GenomeBuild.HG38})
+    assert [record["transcript_id"] for record in records] == ["new"]
+    assert (
+        db.updates.find_one({"track": TRANSCRIPTS_COLLECTION})["timestamp"] is not None
+    )
+
+
+@pytest.mark.parametrize("answer", ["\n", "n\n"], ids=["default", "declined"])
+def test_transcript_reload_stops_before_parsing(
+    cli_load, tmp_path, db, monkeypatch, answer
+):
+    """Cancelling a reload leaves the reference files unopened."""
+    create_transcripts([_build_transcript()], db, GenomeBuild.HG38)
+    original = db.transcripts.find_one()
+    update = db.updates.find_one()
+    reference = tmp_path / "reference"
+    reference.touch()
+    args = ["transcripts", "-b", "38", "-f", str(reference), "-m", str(reference)]
+
+    def fail_open(*args, **kwargs):
+        """Fail if the loader tries to open any input before confirmation."""
+        pytest.fail("Reference file opened before confirmation")
+
+    monkeypatch.setattr(cli_load, "open_text_or_gzip", fail_open)
+    result = CliRunner().invoke(cli_load.load, args, input=answer)
+    assert result.exit_code == 1, result.output
+    assert "GRCh38" in result.output
+    assert "Aborted" in result.output
+    assert "Finished loading" not in result.output
+    assert list(db.transcripts.find()) == [original]
+    assert db.updates.find_one() == update
+    assert TRANSCRIPTS_LOADING_COLLECTION not in db.list_collection_names()
 
 
 def test_create_transcripts_publishes_all_batches(db: mongomock.Database) -> None:

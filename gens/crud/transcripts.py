@@ -144,15 +144,9 @@ def create_transcripts(
     """Atomically replace one build's transcripts and return the number loaded.
 
     Transcripts retained from other builds are excluded from the count.
-    The confirmation callback runs under the import lock before staging.
+    The confirmation callback runs under the import lock before consuming the input.
     A missing callback means replacement is preapproved.
     """
-    incoming = list(transcripts)
-    if not incoming:
-        raise ValueError("The GTF contains no loadable transcripts")
-    if any(record.genome_build != genome_build for record in incoming):
-        raise ValueError("Transcript assembly differs from the build being replaced")
-
     live = db.get_collection(TRANSCRIPTS_COLLECTION)
     stage = db.get_collection(TRANSCRIPTS_LOADING_COLLECTION)
     # Both builds share a collection, so only one import can stage a replacement.
@@ -173,6 +167,14 @@ def create_transcripts(
         ):
             raise ValueError(
                 f"GRCh{genome_build.value} transcript replacement cancelled"
+            )
+
+        incoming = list(transcripts)
+        if not incoming:
+            raise ValueError("The GTF contains no loadable transcripts")
+        if any(record.genome_build != genome_build for record in incoming):
+            raise ValueError(
+                "Transcript assembly differs from the build being replaced"
             )
 
         with live.find({"genome_build": {"$ne": genome_build}}) as retained:

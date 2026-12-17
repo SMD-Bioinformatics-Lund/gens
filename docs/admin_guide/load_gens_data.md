@@ -49,7 +49,7 @@ gens load transcripts -b 38 --file Homo_sapiens.GRCh38.116.gtf.gz \
 
 ### Updating an existing build
 
-To refresh a build, load its complete reference files again. Gens asks for confirmation if the build already has transcripts. Use `--replace` to skip the prompt in scripts.
+To refresh a build, supply its complete reference files. If the build already has transcripts, Gens asks for confirmation before reading the files. Answer `y` to replace that build or press Enter to cancel. Use `--replace` to skip the prompt. First imports need no confirmation.
 
 Gens stages the new transcripts and the other build's existing records in `transcripts_loading`. MongoDB [publishes the complete collection atomically](https://www.mongodb.com/docs/manual/reference/operator/aggregation/out/#replace-existing-collection). A failed batch or failed publication leaves the live reference intact. Allow temporary disk space for the staged collection and MongoDB's indexed replacement copy.
 

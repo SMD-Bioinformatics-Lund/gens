@@ -5,7 +5,7 @@ import logging
 from functools import partial
 from os import getenv
 from pathlib import Path
-from typing import TextIO
+from typing import Iterator, TextIO
 
 import click
 from flask import json
@@ -35,6 +35,7 @@ from gens.load.transcripts import (
     parse_ensembl_canonical,
     parse_mane_transc,
 )
+from gens.models.annotation import TranscriptRecord
 from gens.models.genomic import GenomeBuild
 from gens.models.sample import SampleSex
 
@@ -405,7 +406,7 @@ def transcripts(
     transcript_table: str | None = None,
     replace: bool = False,
 ) -> None:
-    """Load the GTF and transcript annotations for the selected genome build."""
+    """Load transcripts, confirming replacement before reading the reference files."""
     if genome_build == GenomeBuild.HG37:
         if mane:
             raise click.UsageError("--mane is only supported for GRCh38")
@@ -420,9 +421,10 @@ def transcripts(
     elif not mane:
         raise click.UsageError("GRCh38 requires --mane")
 
-    canonical: set[CanonicalTranscript] = set()
-    mane_info: dict[str, dict[str, str]] = {}
-    try:
+    def read_transcripts() -> Iterator[TranscriptRecord]:
+        """Defer opening all inputs until the importer has checked for a reload."""
+        canonical: set[CanonicalTranscript] = set()
+        mane_info: dict[str, dict[str, str]] = {}
         if gene_table and transcript_table:
             with open_text_or_gzip(gene_table) as genes, open_text_or_gzip(
                 transcript_table
@@ -432,13 +434,18 @@ def transcripts(
             with open_text_or_gzip(mane) as mane_fh:
                 mane_info = parse_mane_transc(mane_fh)
         with open_text_or_gzip(file) as gtf:
-            records = build_transcripts(gtf, mane_info, genome_build, canonical)
+            yield from build_transcripts(gtf, mane_info, genome_build, canonical)
+
+    try:
         db = cli_db.get_cli_db([TRANSCRIPTS_COLLECTION])
         confirm_replace = partial(
-            click.confirm, f"Replace the existing GRCh{genome_build.value} transcripts?"
+            click.confirm,
+            "Make sure the reference is complete.\n"
+            f"Replace the existing GRCh{genome_build.value} transcripts?",
+            abort=True,
         )
         loaded_count = create_transcripts(
-            records,
+            read_transcripts(),
             db,
             genome_build,
             confirm_replace=None if replace else confirm_replace,
