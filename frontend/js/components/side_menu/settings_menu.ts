@@ -118,7 +118,7 @@ template.innerHTML = String.raw`
     <div class="header">Color tracks by</div>
   </div>
   <div>
-    <choice-select id="color-by-select" multiple></choice-select>
+    <choice-select id="color-by-select" multiple show-all-choices></choice-select>
   </div>
   <flex-row class="header-row">
     <div class="header">Samples</div>
