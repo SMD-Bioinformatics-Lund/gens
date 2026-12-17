@@ -22,8 +22,8 @@ LOG = logging.getLogger(__name__)
 INDEX_FIELDS: set[str] = {"baf_index", "coverage_index"}
 
 
-def update_sample(db: Database[Any], sample_obj: SampleInfo) -> None:
-    """Update an existing sample in the database."""
+def update_sample(db: Database[Any], sample_obj: SampleInfo) -> bool:
+    """Write the sample and return whether an existing record was matched."""
     samples_c = db.get_collection(SAMPLES_COLLECTION)
     validate_case_genome_build_consistency(
         samples_c=samples_c,
@@ -57,6 +57,7 @@ def update_sample(db: Database[Any], sample_obj: SampleInfo) -> None:
             sample_obj.case_id,
             str(sample_obj.genome_build),
         )
+    return result.matched_count == 1
 
 
 def create_sample(db: Database[Any], sample_obj: SampleInfo) -> bool:

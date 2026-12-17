@@ -1,15 +1,16 @@
 # Gens update
 
+- [ ] Before manual testing, ask the LLM to run through this checklist on a local Gens instance and flag obvious issues to me as soon as it finds them.
 - [ ] Code has been manually reviewed.
 - [ ] Code has been reviewed by a colleague or codex.
-- [ ] CI checks pass.
+- [ ] CI passes on the release commit. Use `npm run ci:local` to run the same checks locally.
 
 ## Prepare the testing PR
 
 In the Gens repo, update the version in:
 
 - [ ] `package.json`
-- [ ] `__version__.py`
+- [ ] `gens/__version__.py`
 
 Do a PR and copy in this template.
 
@@ -20,8 +21,8 @@ Do a PR and copy in this template.
 - [ ] If needed - clone the repo into a new folder
 
 ```
-$ git clone git@github.com:SMD-Bioinformatics-Lund/gens.git gens_test
-$ cd gens_test
+git clone git@github.com:SMD-Bioinformatics-Lund/gens.git gens_test
+cd gens_test
 ```
 
 - [ ] Link in the /dump data folder
@@ -59,10 +60,11 @@ The `dump` folder should contain:
     - `hg00[234].cov.bed.gz`
     - `hg00[234].cov.bed.gz.tbi`
     - `hg00[234].overview.json.gz`
-  - HG002 meta data
-    - `hg002.upd-roh.bed.gz`
+  - HG002 annotations and metadata
+    - `hg002.upd.bed` and `hg002.roh.bed`
     - `hg002.meta.tsv`
     - `hg002.chr_meta.tsv`
+  - `trio.yaml` for a separate [test case](admin_guide/load_gens_data.md#loading-a-full-case) with its own `case_id`
 - Annotation tracks
   - `annotation_tracks`
 
@@ -80,7 +82,7 @@ In `tsconfig.json`:
 - [ ] Build and copy the web assets
 
 ```
-$ npm run buildcp
+npm run buildcp
 ```
 
 ### [Ready to Start](https://open.spotify.com/track/33X9miK4Xz7pNeVrc9RITG?si=585c6883db114395)
@@ -88,7 +90,7 @@ $ npm run buildcp
 - [ ] Build and start the containers
 
 ```
-$ docker compose -p gens_test up -d --build
+docker compose -p gens_test up -d --build
 ```
 
 ### Setup the Scout database
@@ -96,8 +98,8 @@ $ docker compose -p gens_test up -d --build
 - [ ] Import the Scout hg002 variant collection into mongo
 
 ```
-$ docker compose -p gens_test exec mongodb /bin/bash
-[mongodb] $ mongoimport --db scout --collection variant /dump/hg002_variants.json
+docker compose -p gens_test exec mongodb mongoimport \
+    --db scout --collection variant /dump/hg002_variants.json
 ```
 
 # Testing the CLI
@@ -113,40 +115,61 @@ docker compose -p gens_test exec gens /bin/bash
 - [ ] Index the database
 
 ```
-$ gens index
+gens index
 ```
 
 - [ ] Load chromosome info (retrieves information from the web).
 
 ```
-$ gens load chromosomes --genome-build 38
-$ gens load chromosomes --genome-build 37
+gens load chromosomes --genome-build 38
+gens load chromosomes --genome-build 37
 ```
 
 - [ ] Try loading annotation tracks. This should load successfully. Warnings fine, crashes are not.
 
 ```
-$ gens load annotations --file /dump/annotation_tracks --genome-build 38
+gens load annotations --file /dump/annotation_tracks --genome-build 38
 ```
 
-- [ ] Load transcripts
+### Load transcripts
 
-First, download / copy into the `dump` folder:
+- [ ] On the host, run the following commands from the repository root to download any missing reference files into `dump/`.
 
-```
-# ~60MB
-wget https://ftp.ensembl.org/pub/release-115/gtf/homo_sapiens/Homo_sapiens.GRCh38.115.gtf.gz
-wget https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.4/MANE.GRCh38.v1.4.summary.txt.gz
+**GRCh38 (hg38)** uses the Ensembl GTF and MANE summary.
+
+```bash
+wget https://ftp.ensembl.org/pub/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh38.116.gtf.gz
+wget https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.5/MANE.GRCh38.v1.5.summary.txt.gz
 ```
 
-Then load them into Gens:
+The [GRCh37 (hg19) release 116 archive](admin_guide/load_gens_data.md#grch37-hg19) pairs the release 87 GTF with the release 116 gene and transcript tables. Keep them together in a release-specific directory.
 
+```bash
+wget https://ftp.ensembl.org/pub/grch37/release-116/gtf/homo_sapiens/Homo_sapiens.GRCh37.87.gtf.gz
+wget https://ftp.ensembl.org/pub/grch37/release-116/mysql/homo_sapiens_core_116_37/gene.txt.gz
+wget https://ftp.ensembl.org/pub/grch37/release-116/mysql/homo_sapiens_core_116_37/transcript.txt.gz
 ```
-gens load transcripts \
-    --file /dump/Homo_sapiens.GRCh38.115.gtf.gz \
-    --mane /dump/MANE.GRCh38.v1.4.summary.txt.gz \
-    -b 38
+
+In the Gens container, run one import at a time. Check that each command reports a nonzero transcript count.
+
+- [ ] Load hg38 transcripts.
+
+```bash
+gens load transcripts -b 38 \
+    --file /dump/Homo_sapiens.GRCh38.116.gtf.gz \
+    --mane /dump/MANE.GRCh38.v1.5.summary.txt.gz
 ```
+
+- [ ] Load hg19 transcripts.
+
+```bash
+gens load transcripts -b 37 \
+    --file /dump/grch37-116/Homo_sapiens.GRCh37.87.gtf.gz \
+    --gene-table /dump/grch37-116/gene.txt.gz \
+    --transcript-table /dump/grch37-116/transcript.txt.gz
+```
+
+### Load samples
 
 - [ ] Load the HG002 sample
 
@@ -165,6 +188,12 @@ gens load sample \
     --meta /dump/hg002.chr_meta.tsv
 ```
 
+- [ ] Repeat the load, then try the metadata update below. Both should exit with status `1` without prompting or changing the sample. Check `echo $?` after each command.
+
+```bash
+gens update sample --sample-id hg002 --case-id hg002 -b 38 --meta /dump/hg002.meta.tsv
+```
+
 - [ ] Load the sample annotation tracks.
 
 ```
@@ -180,6 +209,14 @@ gens load sample-annotation \
     --genome-build 38 \
     --file /dump/hg002.roh.bed \
     --name "ROH"
+```
+
+- [ ] Load one synthetic interval for the [viewer checks](#search-and-track-refresh).
+
+```bash
+printf 'chromosome\tstart\tend\tname\tcolor\tcomments\nchr1\t1000100\t2000000\tDemo\t.\tFirst;;Second\n' > /tmp/gens-check.tsv
+gens load sample-annotation --case-id hg002 --sample-id hg002 -b 38 \
+    --name "TSV check" --tsv --file /tmp/gens-check.tsv
 ```
 
 - [ ] Load the father (hg003)
@@ -208,14 +245,8 @@ gens load sample \
   --sex F
 ```
 
-- [ ] Load an additional trio case from YAML (in addition to the manual loading above)
-
-This validates the case-loader workflow with a complete config file.
-
-```
-gens load case /dump/trio.yaml
-```
-
+- [ ] Run `gens load case /dump/trio.yaml` twice. The first run loads the trio. The second exits with status `1` before writing any samples.
+- [ ] Run `gens load case --update /dump/trio.yaml`. Expect status `0`, all three samples listed as skipped and zero loaded.
 - [ ] Load the same sample ID for two different genome builds.
 
 Use the same `sample_id` in two different cases, one for each build. This validates that build-specific routing and sample selection works when sample IDs overlap.
@@ -311,10 +342,18 @@ Zooming in, and expanding tracks. Are details shown for the gene track?
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/update_checklist/genes_view.PNG" width=400 alt="Genes zoomed in">
 
-- [ ] Type "RNU4-2" into the search box. It should be localized in chromosome 12. Is it represented as a single blue block? (I.e. a non protein coding transcript)
+### Search and track refresh
+
+The [search tests](../frontend/js/components/input_controls.test.ts) cover searches during startup, failed requests and unsupported chromosomes.
+
+- [ ] From the HG002 multi-chromosome view, press **S**, type `RNU4-2` and press **Enter**. Chromosome 12 opens with a single blue gene band. The match label fades after about two seconds. **Right** pans without a click.
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/update_checklist/rnu4_2.PNG" width=400 alt="RNU zoomed in">
 
+- [ ] Press **S** again. The entire field is selected. Search for `gens-no-match-470`. A no-match notice appears, the region stays put and the query remains editable. **Escape** restores the coordinates and keyboard navigation.
+- [ ] Search for a gene on another chromosome. While the spinner is visible, replace the query with `1:1000000-1000500` and press **Enter**. The spinner clears and the late result never moves the view.
+- [ ] Check that the ideogram marker is visible. Click the gray **TSV check** band. Expect **Demo** with exactly two comments, **First** and **Second**.
+- [ ] Close the panel, press **Ctrl + Right** and return to `1:1000000-1000500` before chromosome 2 finishes loading. After all requests finish, check that the band and coverage still match the original view.
 ### Context menus
 
 Is content correctly displayed in the context menus for the different band tracks:
@@ -323,15 +362,13 @@ Is content correctly displayed in the context menus for the different band track
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/update_checklist/mimis_annots.PNG" width=400 alt="Mimis side menu">
 
-- [ ] Variant bands. Does the content look sane?
-- [ ] Gene bands. Does the content look sane?
-- [ ] Sample annotation bands. Does the content look sane?
+- [ ] Open a sample for each build and click a band in the **Genes** track. Check the gene name and transcript ID against the loaded reference. Expect Ensembl canonical on hg19 and MANE or Ensembl canonical on hg38.
+- [ ] Check in hg38 CDKN2A and KRAS. These should both have MANE and MANE plus clinical transcripts.
 
 ### Navigation
 
 - [ ] Panning (arrow buttons, left/right arrow keys, space + drag)
 - [ ] Zooming (zoom buttons, up/down arrow keys, shift + drag, shift + click, control + click)
-- [ ] Direct navigation (writing a chromosome + region in the search box)
 - [ ] Clicking the overview chart
 - [ ] Clicking bands in the chromosome ideogram (top track)
 - [ ] Tracks can be expanded / collapse by right click
@@ -362,7 +399,9 @@ Is content correctly displayed in the context menus for the different band track
 - [ ] Track settings
   - [ ] Open a dot track menu by clicking its label
   - [ ] Hide the track.
-  - [ ] Navigate to the settings side menu. Unhide the track.
+  - [ ] Change chromosomes, then show the track again. Its data should match the new chromosome.
+- [ ] If more than 20 tracks are available, scroll past the first 20 in **Annotation sources** without typing. Select a later source and verify its track appears.
+- [ ] Under **Toggle advanced settings → Screenshot display names**, apply and clear an alias. Labels update promptly and the **Samples** picker stays responsive.
 - [ ] Adding / removing samples
   - [ ] In the settings menu, try removing a sample. The corresponding tracks should be removed.
   - [ ] In the settings menu, try adding a sample. The corresponding tracks should be added at the bottom of the tracks.
@@ -377,7 +416,6 @@ Is content correctly displayed in the context menus for the different band track
   - [ ] Expand / collapse annotation tracks and the gene track
   - [ ] Change the variant threshold
   - [ ] Refresh the page. These settings should persist.
-- [ ] Update the "Main sample" and press refresh updates the overview chart label and data
 
 Export, reset and import of profile
 
@@ -390,7 +428,7 @@ Export, reset and import of profile
 - [ ] Coverage for all chromosomes is shown correctly
 - [ ] Sample annotation for chromosomes is shown correctly
 - [ ] Updates to coverage Y max / min are reflected
-- [ ] Updates to the main sample updates the label and the data
+- [ ] Switch **Main sample** back to HG002. Its label, coverage and gray band on chromosome 1 should return together. Switch to a parent and back quickly. All three should still match HG002.
 - [ ] Zooming is *not* reflected in the chromosome view
 - [ ] Browser zooming changes y-axis of tracks but does not distort the x-distribution of the data
 
@@ -403,11 +441,16 @@ Export, reset and import of profile
 
 # Test on Gens dev
 
-Steps to prepare a container to run:
+Replace `<VERSION>` with the same release version in both commands.
 
 ```
-$ docker build -f Dockerfile -t clinicalgenomicslund/gens:<VERSION> .
-$ docker push clinicalgenomicslund/gens
+docker build -f Dockerfile -t "clinicalgenomicslund/gens:<VERSION>" .
+```
+
+Push the image after the build succeeds.
+
+```
+docker push "clinicalgenomicslund/gens:<VERSION>"
 ```
 
 ## CLI
@@ -418,24 +461,38 @@ $ docker push clinicalgenomicslund/gens
 gens load annotations --file /access/annotation_tracks/ --genome-build 38
 ```
 
-- [ ] Check for new ensembl version and update if available.
+- [ ] Check for newer Ensembl releases for each build in use. Download the matching [transcript files](#load-transcripts) on the host, adjusting the versions if needed.
 
-On host (check the versions)
+From the repository root, copy the files for the build you want to refresh. Replace `CONTAINER_ID` with the Gens container name or ID.
 
+```bash
+# hg38
+docker cp dump/Homo_sapiens.GRCh38.116.gtf.gz CONTAINER_ID:/tmp/
+docker cp dump/MANE.GRCh38.v1.5.summary.txt.gz CONTAINER_ID:/tmp/
 ```
-curl --output ./Homo_sapiens.GRCh38.115.gtf.gz https://ftp.ensembl.org/pub/release-115/gtf/homo_sapiens/Homo_sapiens.GRCh38.115.gtf.gz
-curl --output ./MANE.GRCh38.v1.4.summary.txt.gz https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/release_1.4/MANE.GRCh38.v1.4.summary.txt.gz
-docker cp Homo_sapiens.GRCh38.115.gtf.gz <container ID>:/tmp
-docker cp MANE.GRCh38.v1.4.summary.txt.gz <container ID>:/tmp
+
+```bash
+# hg19
+docker cp dump/grch37-116/Homo_sapiens.GRCh37.87.gtf.gz CONTAINER_ID:/tmp/
+docker cp dump/grch37-116/gene.txt.gz CONTAINER_ID:/tmp/
+docker cp dump/grch37-116/transcript.txt.gz CONTAINER_ID:/tmp/
 ```
 
-In container (this can take 5+ minutes).
+In the container, refresh one build at a time. Each import can take several minutes. Monitor memory usage with `htop`. The `--replace` flag skips confirmation.
 
-Note: This can lead to high memory usage. Run it from a normal terminal and monitor the memory pressure using htop.
-If issues persist here, consider batching inserts.
-
+```bash
+gens load transcripts -b 38 \
+    --file /tmp/Homo_sapiens.GRCh38.116.gtf.gz \
+    --mane /tmp/MANE.GRCh38.v1.5.summary.txt.gz \
+    --replace
 ```
-gens load transcripts --file /tmp/Homo_sapiens.GRCh38.115.gtf.gz --mane /tmp/MANE.GRCh38.v1.4.summary.txt.gz -b 38
+
+```bash
+gens load transcripts -b 37 \
+    --file /tmp/Homo_sapiens.GRCh37.87.gtf.gz \
+    --gene-table /tmp/gene.txt.gz \
+    --transcript-table /tmp/transcript.txt.gz \
+    --replace
 ```
 
 ## UI

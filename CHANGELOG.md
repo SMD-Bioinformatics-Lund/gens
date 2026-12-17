@@ -5,13 +5,43 @@ This project adheres to [Semantic Versioning](http://semver.org/)
 
 About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
-## TBD
+## 4.7.0
 
 ### Added
 
+- Press `S` in either viewer mode to select the search field. Press `Enter` to search or `Escape` to return to the viewer. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
+- Add `gens load case --update` to allow loading into an existing case. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Add `gens load case --update --force` to overwrite matching samples and replace all their metadata with the files listed in the YAML. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Load sample annotation tracks from TSV files with `--tsv` or `format: tsv` in case YAML. This means that sample annotations can be loaded with comments similarly to regular annotation tracks. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
+- Add examples of layout profiles and sample annotations to the guides. Extend release checks to cover case updates, search and track rendering. [#770](https://github.com/SMD-Bioinformatics-Lund/gens/pull/770)
+
 ### Changed
 
+- Use build-specific transcript references and display Ensembl canonical transcripts on GRCh37 and MANE and Ensembl canonical transcripts on GRCh38. [#756](https://github.com/SMD-Bioinformatics-Lund/gens/pull/756)
+- Use `gens load transcripts --replace` to refresh an existing build without prompting. [#756](https://github.com/SMD-Bioinformatics-Lund/gens/pull/756)
+- Confirm transcript replacement before reading the reference files. [#782](https://github.com/SMD-Bioinformatics-Lund/gens/pull/782)
+- Show a spinner while searching for genes or annotations and report the outcome in a tooltip. Match confirmations fade out after two seconds. Ignore late results after a new search or a change of region. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
+
 ### Fixed
+
+- On hg38, label MANE Select and MANE Plus Clinical transcripts when both are available for a gene. [#769](https://github.com/SMD-Bioinformatics-Lund/gens/pull/769)
+- Show the initial coordinates and keep searches active while tracks load. If a match is on an unsupported chromosome, show a notice and keep the current view. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
+- Show a notice for invalid search coordinates and keep the current region and viewer mode unchanged. [#780](https://github.com/SMD-Bioinformatics-Lund/gens/pull/780)
+- Use the selected main sample consistently in the overview and multi-chromosome coverage and sample annotation tracks. [#765](https://github.com/SMD-Bioinformatics-Lund/gens/pull/765)
+- Keep delayed responses from an earlier view from overwriting the current track data. [#768](https://github.com/SMD-Bioinformatics-Lund/gens/pull/768)
+- Refresh annotation colors when returning from the overview to a different chromosome. [#781](https://github.com/SMD-Bioinformatics-Lund/gens/pull/781)
+- Normalize chromosome names in global and sample annotation TSVs (for example, `chr1` becomes `1`), use grey for blank or `.` colors, and skip empty comments. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
+- Reject repeated sample IDs in case YAML before loading any samples. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- List existing samples skipped during a case update and exit with status `0` if the update succeeds. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Clear previous sample annotation tracks when overwriting a sample and load any replacement tracks listed in the case YAML. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Reject sample annotation files with no intervals before overwriting a track, and avoid leaving empty tracks when a first load fails validation. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
+- Include phased alternate genotypes in Scout variant tracks. Before phased genotypes were silently dropped. [#758](https://github.com/SMD-Bioinformatics-Lund/gens/pull/758)
+- Fix an issue where the add sample picker froze the application when updating aliases. It cleared all thousands of entries and rebuilt them. Now it checks if the actual underlying samples have changed and only clears it and rebuilds if it has. [#759](https://github.com/SMD-Bioinformatics-Lund/gens/pull/759)
+- Show all available annotation tracks in the track picker. Previously it used the select component's max 20 default, potentially hiding tracks if having many. [#760](https://github.com/SMD-Bioinformatics-Lund/gens/pull/760)
+- Remove the 20-track display limit from **Color tracks by**. [#783](https://github.com/SMD-Bioinformatics-Lund/gens/pull/783)
+- Keep the ideogram position marker visible when zoomed far in. [#761](https://github.com/SMD-Bioinformatics-Lund/gens/pull/761)
+- Exit with status `1` when `gens load sample` encounters a duplicate. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
+- Exit with status `1` when `gens update sample` would replace a metadata file with the same filename unless `--force` is set. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 
 ## 4.6.2
 
@@ -23,7 +53,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
-- Fix such that cancer cases (as indicated by sample type "tumor" or "normal") queries Scout for "cancer_sv" variants instead of "sv" [#726](https://github.com/SMD-Bioinformatics-Lund/gens/pull/726)
+- Fix such that cancer cases (as indicated by sample type "tumor" or "normal") queries Scout for `cancer_sv` variants instead of `sv` [#726](https://github.com/SMD-Bioinformatics-Lund/gens/pull/726)
 
 ## 4.6.0
 

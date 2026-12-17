@@ -52,11 +52,15 @@ def get_sample_annotation_track(
 
 
 def create_sample_annotation_track(
-    track: SampleAnnotationTrack, db: Database[Any]
+    track: SampleAnnotationTrack,
+    db: Database[Any],
+    *,
+    track_id: PydanticObjectId | None = None,
 ) -> PydanticObjectId:
-    resp = db.get_collection(SAMPLE_ANNOTATION_TRACKS_COLLECTION).insert_one(
-        track.model_dump()
-    )
+    document = track.model_dump()
+    if track_id is not None:
+        document["_id"] = track_id
+    resp = db.get_collection(SAMPLE_ANNOTATION_TRACKS_COLLECTION).insert_one(document)
     return PydanticObjectId(resp.inserted_id)
 
 

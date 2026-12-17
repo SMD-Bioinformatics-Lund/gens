@@ -1,127 +1,115 @@
 # Single-chromosome view
 
 * [Tracks](#tracks)
-* [Opening a case](#opening-a-case)
+* [Navigation](#navigation)
+* [Opening multiple samples](#opening-multiple-samples)
 * [Expand / collapse tracks](#expand--collapse-tracks)
 * [Open the context menu](#open-the-context-menu)
 * [Annotation tracks](#annotation-tracks)
+* [Rearrange tracks](#rearrange-tracks)
+* [Adjust track heights](#adjust-track-heights)
 * [Highlights](#highlights)
+* [Hide and show tracks](#hide-and-show-tracks)
 
 ## Tracks
 
-The default tracks are:
+A GRCh38 case can show these tracks.
 
 * B allele frequency (BAF).
 * Log2 coverage ratio (cov). Dots outside the Y-range are rendered in red at the min/max y-value.
-* Gene track showing MANE transcripts.
+* Genes track showing Ensembl canonical transcripts and, on hg38, MANE transcripts. Zoom in and expand the track to see MANE Select and MANE Plus Clinical on separate, labeled rows when both are available.
 * Chromosome ideogram (top). You can navigate the chromosome by clicking on any band.
-* The overview track (bottom) displaying BAF and cov for all chromosomes. You can navigate to any chromosome by clicking in this track.
+* The overview plots at the bottom show BAF and coverage across all chromosomes for the [main sample](multi_chromosomes_view.md). Click a chromosome to open it.
 
-Optionally, more tracks can be shown:
+Click a gene band to see its **Transcript ID**. The **MANE** field shows `Ensembl canonical` on GRCh37. With the [GRCh38 reference](../admin_guide/load_gens_data.md#grch38-hg38), it can also show `MANE Select` or `MANE Plus Clinical`.
 
-* Structural variants. These are retrieved from external software (currently hard-coded to use Scout).
-* Global annotation tracks, loaded from bed, tsv or aed. One or more can be selected in the settings menu.
-* Sample specific tracks. Below, a track showing UPD and ROH ranges is shown.
+You can also display structural variants from Scout, global annotations and sample-specific tracks such as the UPD and ROH ranges below.
 
 <img src="../img/single.PNG" width="800">
 
 ## Navigation
 
-You can zoom using the buttons or the up/down arrow keys.
+Use the zoom buttons or **Up** and **Down** to zoom. Hold **Shift** and drag to zoom in on a region.
 
 <img src="../img/controls_zoom.PNG" width="400">
 
-You can also zoom into any area by pressing shift and dragging with the mouse.
-
-You can pan using the buttons or the left/right arrow keys. You can also press space and drag the mouse to pan.
+Use the pan buttons or **Left** and **Right** to pan. You can also hold **Space** and drag.
 
 <img src="../img/controls_arrows.PNG" width="400">
 
-You can at any point reset the zoom to the current chromosome by clicking the reset button (top bar, between right pan and the search field) or "R" key.
+Press **R** or click **Reset zoom** beside the search field to see the whole chromosome.
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/navigation.gif" width="800">
 
-You can navigate between chromosomes by clicking the overview plot at the bottom of the screen, or pressing control + arrows.
+Press **Ctrl + Left** or **Ctrl + Right** to change chromosomes.
 
-You can also navigate directly to a position by typing out a chromosome + range in the search field and pressing search.
+Press **S** in either view to select the search field. Type a chromosome, a range such as `1:100-200`, a gene or an annotation and press **Enter**. A match opens the region in the single-chromosome view, where you can use the arrow keys immediately. If the search fails or finds no match, you can edit the query and try again. Press **Escape** to cancel and return to the viewer.
 
 <img src="../img/controls_search_field.PNG" width="400">
 
 ## Opening multiple samples
 
-When opening a full case, the view is similar, but will display BAF and coverage tracks for all included samples. Variant tracks for non-proband (i.e. mother / father) are available but hidden by default. Then can be shown in the settings menu.
+Open a case to compare BAF and coverage across its samples. The active [layout profile](settings.md#save-and-restore-a-layout) determines which tracks are visible.
 
 <img src="../img/trio.PNG" width="800">
 
-Additional samples can be included through the settings menu.
+You can [add or remove samples](settings.md#add-or-remove-a-sample) in **Settings**.
 
 ## Expand / collapse tracks
 
-Tracks can be expanded by right-clicking on them. For dot-tracks this simply expands the screen size. For band tracks, it expands such that there are no overlaps among the bands.
+Right-click a track to expand or collapse it. Dot tracks switch between two heights. Band tracks expand to show overlapping bands on separate rows.
 
 <img src="../img/before_expansion.PNG" width="800">
 
 <img src="../img/after_expansion.PNG" width="800">
 
-Tracks can be expanded by right clicking. For dot-tracks, this simply increases the height of the track. For band tracks,
-it expands to show all overlapping bands.
-
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/expanding.gif" width="800">
-
-The collapsed / expanded heights of tracks can be configured in the settings menu.
 
 ## Open the context menu
 
-Clicking any bands in the band tracks opens additional information. Here, a band in the annotation track is clicked.
+Click a band to open its details in the side panel.
 
 <img src="../img/annotations.PNG" width="800">
 
 ## Annotation tracks
 
-You can select annotation tracks to display in the settings menu.
+Choose tracks under **Settings → Annotation sources**.
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/multiple_annotation_tracks.gif" width="800">
 
-You can select one annotation track to color the backgrounds of other tracks.
+Use **Color tracks by** to shade corresponding regions in other tracks.
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/mimisbrunnr.gif" width="800">
 
 ## Rearrange tracks
 
-Tracks can be rearranged by dragging the Y-axis (gray box at the left). 
+Drag a track by its Y-axis (the gray box on the left) or use the arrows in **Settings**.
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/dragging.gif" width="800">
 
-They can also be rearranged in the settings menu.
-
 ## Adjust track heights
 
-Track heights (both collapsed and expanded) can be adjusted in the settings menu.
+Adjust [track heights](settings.md#collapsing-tracks-and-changing-track-heights) in **Settings**.
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/changing_height.gif" width="800">
 
-#### Highlights
+## Highlights
 
-Highlights lets you mark a region, see it across all tracks and later quickly navigate back to it.
-
-These highlights can be placed in several way.
-
-1. Enter highlight mode (shortcut M or the pencil button)
-2. Click and drag
+Press **M** or click the pencil to enter marker mode. Drag across a region to highlight it across all tracks.
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/add_highlights.gif" width="800">
 
-Highlights can be removed by hovering over and pressing the "X", or by the settings menu.
+Hover over a highlight and click **X** to remove it, or remove it in **Settings**.
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/remove_highlights.gif" width="800">
 
-You can quickly navigate to any highlight through the settings menu.
+To return to a region, click the arrow next to it under **Settings → Highlights**.
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/navigate_highlights.gif" width="800">
 
-You can hide tracks though the track menu or the settings page.
+## Hide and show tracks
 
-You can unhide tracks through the settings page.
+Hide tracks in the track menu or in **Settings**. Use **Settings** to show them again.
 
 <img src="https://raw.githubusercontent.com/SMD-Bioinformatics-Lund/Documentation-resources/refs/heads/master/gens/hide_unhide.gif" width="800">
 

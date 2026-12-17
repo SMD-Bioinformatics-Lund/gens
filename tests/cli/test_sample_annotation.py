@@ -1,14 +1,21 @@
+import asyncio
 from pathlib import Path
 from types import ModuleType
 
 import mongomock
+import pytest
+from click import ClickException
+from click.testing import CliRunner
+from pydantic import ValidationError
 
 from gens.db.collections import (
     SAMPLE_ANNOTATION_TRACKS_COLLECTION,
     SAMPLE_ANNOTATIONS_COLLECTION,
+    SAMPLES_COLLECTION,
 )
 from gens.models.genomic import GenomeBuild
 from gens.models.sample_annotation import SampleAnnotationTrack
+from gens.routes.sample_annotations import get_sample_annotation_record_route
 
 
 def _write_bed(path: Path, start: int, end: int) -> None:
@@ -18,13 +25,61 @@ def _write_bed(path: Path, start: int, end: int) -> None:
     path.write_text(bed_line)
 
 
+@pytest.fixture
+def existing_sample(db: mongomock.Database) -> None:
+    """Provide the sample used by standalone annotation upload tests."""
+    db[SAMPLES_COLLECTION].insert_one(
+        {"sample_id": "sample1", "case_id": "caseA", "genome_build": 38}
+    )
+
+
+@pytest.mark.parametrize("existing", [None, ("caseB", 38), ("caseA", 37)])
+def test_load_sample_annotation_requires_matching_sample(
+    cli_load: ModuleType,
+    tmp_path: Path,
+    db: mongomock.Database,
+    existing: tuple[str, int] | None,
+) -> None:
+    """Require the sample in the requested case and build, including with force."""
+    if existing is not None:
+        case_id, genome_build = existing
+        db[SAMPLES_COLLECTION].insert_one(
+            {"sample_id": "sample1", "case_id": case_id, "genome_build": genome_build}
+        )
+    bed_file = tmp_path / "track.bed"
+    _write_bed(bed_file, 0, 10)
+
+    result = CliRunner().invoke(
+        cli_load.sample_annotation,
+        [
+            "--sample-id",
+            "sample1",
+            "--case-id",
+            "caseA",
+            "--genome-build",
+            "38",
+            "--file",
+            str(bed_file),
+            "--name",
+            "trackA",
+            "--force",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert 'Sample "sample1" does not exist in case "caseA" (build 38)' in result.output
+    assert db[SAMPLE_ANNOTATION_TRACKS_COLLECTION].count_documents({}) == 0
+    assert db[SAMPLE_ANNOTATIONS_COLLECTION].count_documents({}) == 0
+
+
+@pytest.mark.usefixtures("existing_sample")
 def test_load_sample_annotation_creates_documents(
     cli_load: ModuleType,
     tmp_path: Path,
     db: mongomock.Database,
 ) -> None:
 
-    bed_file = tmp_path / "track.bed"
+    bed_file = tmp_path / "track.tsv"
     _write_bed(bed_file, 0, 10)
 
     cli_load.sample_annotation.callback(
@@ -51,6 +106,91 @@ def test_load_sample_annotation_creates_documents(
     assert rec["end"] == 10
 
 
+@pytest.mark.usefixtures("existing_sample")
+def test_load_sample_annotation_tsv_preserves_interval_comments(
+    cli_load: ModuleType,
+    tmp_path: Path,
+    db: mongomock.Database,
+) -> None:
+    tsv_file = tmp_path / "track.tsv"
+    tsv_file.write_text(
+        "chromosome\tstart\tend\tname\tcolor\tcomments\n"
+        "chr1\t10\t20\tUPD\t.\tCandidate interval; Review pending;  \n"
+        "ChrX\t20\t30\tOther\t\t\n"
+    )
+
+    result = CliRunner().invoke(
+        cli_load.sample_annotation,
+        [
+            "--sample-id",
+            "sample1",
+            "--case-id",
+            "caseA",
+            "--genome-build",
+            "38",
+            "--file",
+            str(tsv_file),
+            "--name",
+            "UPD",
+            "--tsv",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+
+    annotations = db.get_collection(SAMPLE_ANNOTATIONS_COLLECTION)
+    record = annotations.find_one({"name": "UPD"})
+    assert record is not None
+    assert record["chrom"] == "1"
+    assert record["color"] == [128, 128, 128]
+    details = asyncio.run(get_sample_annotation_record_route(record["_id"], db))
+    assert (details.start, details.end) == (11, 20)
+    assert [comment.comment for comment in details.comments] == [
+        "Candidate interval",
+        "Review pending",
+    ]
+    other = annotations.find_one({"name": "Other"})
+    assert other is not None
+    assert other["chrom"] == "X"
+    assert other["color"] == [128, 128, 128]
+    assert other["comments"] == []
+
+
+@pytest.mark.usefixtures("existing_sample")
+@pytest.mark.parametrize(
+    ("rows", "error"),
+    [
+        ("", ClickException),
+        ("1\t10\t20\t.\n1\t20\t30\tinvalid\n", ValueError),
+        ("1\t10\t20\t.\nchr99\t20\t30\t.\n", ValidationError),
+    ],
+)
+def test_load_sample_annotation_rejects_bad_tsv_before_creating_track(
+    cli_load: ModuleType,
+    tmp_path: Path,
+    db: mongomock.Database,
+    rows: str,
+    error: type[Exception],
+) -> None:
+    tsv_file = tmp_path / "track.tsv"
+    tsv_file.write_text("chromosome\tstart\tend\tcolor\n" + rows)
+
+    with pytest.raises(error):
+        cli_load.sample_annotation.callback(
+            sample_id="sample1",
+            case_id="caseA",
+            genome_build=GenomeBuild(38),
+            file=tsv_file,
+            name="trackA",
+            force=False,
+            is_tsv=True,
+        )
+
+    tracks = db.get_collection(SAMPLE_ANNOTATION_TRACKS_COLLECTION)
+    assert tracks.count_documents({}) == 0
+    assert db.get_collection(SAMPLE_ANNOTATIONS_COLLECTION).count_documents({}) == 0
+
+
+@pytest.mark.usefixtures("existing_sample")
 def test_load_sample_annotation_updates_existing(
     cli_load: ModuleType,
     tmp_path: Path,

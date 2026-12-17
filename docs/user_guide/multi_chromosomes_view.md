@@ -1,9 +1,9 @@
-### The chromosome view
+# Multi-chromosome view
 
-The chromosome view shows the log2 coverage ratio per chromosome. It also shows any additional loaded sample tracks (displaying UPD and ROH in the figure below).
+Click **Toggle chromosome view** at the top right of the viewer. Each chromosome shows the main sample's log2 coverage ratio and any sample annotation tracks, such as UPD and ROH in the example below.
 
-It can be opened from the track view by clicking the button to the top right.
+To switch samples, choose **Settings → Main sample** and click **Apply main sample selection** next to the list. This updates both the multi-chromosome view and the overview plots in the [single-chromosome view](single_chromosome_view.md#tracks).
 
 ![Chromosome view](../img/chromosome_view.PNG)
 
-Tracks can be expanded by right-clicking on them.
+Right-click a track to expand or collapse it.
