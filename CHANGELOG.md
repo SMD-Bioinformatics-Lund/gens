@@ -18,7 +18,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 - Use build-specific transcript references and display Ensembl canonical transcripts on GRCh37 and MANE and Ensembl canonical transcripts on GRCh38. [#756](https://github.com/SMD-Bioinformatics-Lund/gens/pull/756)
 - Use `gens load transcripts --replace` to refresh an existing build without prompting. [#756](https://github.com/SMD-Bioinformatics-Lund/gens/pull/756)
-* Confirm transcript replacement before reading the reference files. Unattended reloads require `--replace`. [#782](https://github.com/SMD-Bioinformatics-Lund/gens/pull/782)
+- Confirm transcript replacement before reading the reference files. [#782](https://github.com/SMD-Bioinformatics-Lund/gens/pull/782)
 - Show a spinner while searching for genes or annotations and report the outcome in a tooltip. Match confirmations fade out after two seconds. Ignore late results after a new search or a change of region. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
 
 ### Fixed

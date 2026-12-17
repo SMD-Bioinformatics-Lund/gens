@@ -2,6 +2,7 @@
 
 import gzip
 import logging
+from functools import partial
 from os import getenv
 from pathlib import Path
 from typing import Iterator, TextIO
@@ -420,21 +421,6 @@ def transcripts(
     elif not mane:
         raise click.UsageError("GRCh38 requires --mane")
 
-    def confirm_replace() -> bool:
-        """Require an interactive answer when reloading without --replace."""
-        build = f"GRCh{genome_build.value}"
-        if not click.get_text_stream("stdin").isatty():
-            raise click.ClickException(
-                f"{build} transcripts already exist. "
-                "Use --replace with the complete reference."
-            )
-        return click.confirm(
-            "Make sure the reference is complete.\n"
-            f"Replace the existing {build} transcripts?",
-            default=False,
-            abort=True,
-        )
-
     def read_transcripts() -> Iterator[TranscriptRecord]:
         """Defer opening all inputs until the importer has checked for a reload."""
         canonical: set[CanonicalTranscript] = set()
@@ -452,6 +438,12 @@ def transcripts(
 
     try:
         db = cli_db.get_cli_db([TRANSCRIPTS_COLLECTION])
+        confirm_replace = partial(
+            click.confirm,
+            "Make sure the reference is complete.\n"
+            f"Replace the existing GRCh{genome_build.value} transcripts?",
+            abort=True,
+        )
         loaded_count = create_transcripts(
             read_transcripts(),
             db,

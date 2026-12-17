@@ -1,6 +1,6 @@
 import gzip
 import logging
-from io import BytesIO, StringIO
+from io import StringIO
 from pathlib import Path
 from typing import Any
 
@@ -36,12 +36,6 @@ def _build_transcript():
             "genome_build": 38,
         }
     )
-
-
-class _TerminalInput(BytesIO):
-    def isatty(self) -> bool:
-        """Let Click read a scripted answer as interactive input."""
-        return True
 
 
 def test_load_transcripts_confirms_replacement(
@@ -97,7 +91,7 @@ def test_load_transcripts_confirms_replacement(
         {"track": TRANSCRIPTS_COLLECTION}, {"$set": {"timestamp": None}}
     )
     gtf.write_text(_gtf_transcript("new"))
-    accepted = runner.invoke(cli_load.load, args, input=_TerminalInput(b"y\n"))
+    accepted = runner.invoke(cli_load.load, args, input="y\n")
     assert accepted.exit_code == 0, accepted.output
     assert "Replace the existing GRCh38 transcripts? [y/N]" in accepted.output
     assert coll.find_one({"genome_build": GenomeBuild.HG37}) == other
@@ -108,19 +102,11 @@ def test_load_transcripts_confirms_replacement(
     )
 
 
-@pytest.mark.parametrize(
-    ("answer", "expected"),
-    [
-        pytest.param(_TerminalInput(b"\n"), "Aborted", id="default"),
-        pytest.param(_TerminalInput(b"n\n"), "Aborted", id="declined"),
-        pytest.param(b"", "--replace", id="unattended"),
-        pytest.param(b"y\n", "--replace", id="piped-yes"),
-    ],
-)
+@pytest.mark.parametrize("answer", ["\n", "n\n"], ids=["default", "declined"])
 def test_transcript_reload_stops_before_parsing(
-    cli_load, tmp_path, db, monkeypatch, answer, expected
+    cli_load, tmp_path, db, monkeypatch, answer
 ):
-    """Declining or piping an answer must leave the reference files untouched."""
+    """Cancelling a reload leaves the reference files unopened."""
     create_transcripts([_build_transcript()], db, GenomeBuild.HG38)
     original = db.transcripts.find_one()
     update = db.updates.find_one()
@@ -136,7 +122,7 @@ def test_transcript_reload_stops_before_parsing(
     result = CliRunner().invoke(cli_load.load, args, input=answer)
     assert result.exit_code == 1, result.output
     assert "GRCh38" in result.output
-    assert expected in result.output
+    assert "Aborted" in result.output
     assert "Finished loading" not in result.output
     assert list(db.transcripts.find()) == [original]
     assert db.updates.find_one() == update
