@@ -21,8 +21,8 @@ Do a PR and copy in this template.
 - [ ] If needed - clone the repo into a new folder
 
 ```
-$ git clone git@github.com:SMD-Bioinformatics-Lund/gens.git gens_test
-$ cd gens_test
+git clone git@github.com:SMD-Bioinformatics-Lund/gens.git gens_test
+cd gens_test
 ```
 
 - [ ] Link in the /dump data folder
@@ -82,7 +82,7 @@ In `tsconfig.json`:
 - [ ] Build and copy the web assets
 
 ```
-$ npm run buildcp
+npm run buildcp
 ```
 
 ### [Ready to Start](https://open.spotify.com/track/33X9miK4Xz7pNeVrc9RITG?si=585c6883db114395)
@@ -90,7 +90,7 @@ $ npm run buildcp
 - [ ] Build and start the containers
 
 ```
-$ docker compose -p gens_test up -d --build
+docker compose -p gens_test up -d --build
 ```
 
 ### Setup the Scout database
@@ -98,8 +98,8 @@ $ docker compose -p gens_test up -d --build
 - [ ] Import the Scout hg002 variant collection into mongo
 
 ```
-$ docker compose -p gens_test exec mongodb /bin/bash
-[mongodb] $ mongoimport --db scout --collection variant /dump/hg002_variants.json
+docker compose -p gens_test exec mongodb mongoimport \
+    --db scout --collection variant /dump/hg002_variants.json
 ```
 
 # Testing the CLI
@@ -115,20 +115,20 @@ docker compose -p gens_test exec gens /bin/bash
 - [ ] Index the database
 
 ```
-$ gens index
+gens index
 ```
 
 - [ ] Load chromosome info (retrieves information from the web).
 
 ```
-$ gens load chromosomes --genome-build 38
-$ gens load chromosomes --genome-build 37
+gens load chromosomes --genome-build 38
+gens load chromosomes --genome-build 37
 ```
 
 - [ ] Try loading annotation tracks. This should load successfully. Warnings fine, crashes are not.
 
 ```
-$ gens load annotations --file /dump/annotation_tracks --genome-build 38
+gens load annotations --file /dump/annotation_tracks --genome-build 38
 ```
 
 - [ ] Load transcripts
@@ -425,11 +425,16 @@ Export, reset and import of profile
 
 # Test on Gens dev
 
-Steps to prepare a container to run:
+Replace `<VERSION>` with the same release version in both commands.
 
 ```
-$ docker build -f Dockerfile -t clinicalgenomicslund/gens:<VERSION> .
-$ docker push clinicalgenomicslund/gens
+docker build -f Dockerfile -t "clinicalgenomicslund/gens:<VERSION>" .
+```
+
+Push the image after the build succeeds.
+
+```
+docker push "clinicalgenomicslund/gens:<VERSION>"
 ```
 
 ## CLI
