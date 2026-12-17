@@ -25,6 +25,7 @@ export class TracksManager extends ShadowBaseElement {
   public chromosomeView: ChromosomeView;
 
   private session: GensSession;
+  private trackViewChromosome: Chromosome;
   private onChange: (settings: RenderSettings) => void;
 
   getAnnotationDetails: (id: string) => Promise<ApiAnnotationDetails>;
@@ -55,6 +56,7 @@ export class TracksManager extends ShadowBaseElement {
     session: GensSession,
   ) {
     this.session = session;
+    this.trackViewChromosome = session.pos.getChromosome();
     this.onChange = render;
 
     this.trackView.hidden = false;
@@ -83,6 +85,11 @@ export class TracksManager extends ShadowBaseElement {
     this.trackView.hidden = chromViewActive;
 
     if (!chromViewActive) {
+      const chromosome = this.session.pos.getChromosome();
+      if (chromosome !== this.trackViewChromosome) {
+        this.trackViewChromosome = chromosome;
+        settings = { ...settings, chromosomeChange: true, reloadData: true };
+      }
       this.trackView.render(settings);
     } else {
       this.chromosomeView.render(settings);
