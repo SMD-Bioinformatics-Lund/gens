@@ -1,6 +1,7 @@
 import {
   CHROMOSOMES,
   COLORS,
+  FONT_SIZE,
   ICONS,
   SEARCH_PAD_FRAC,
   SIZES,
@@ -22,15 +23,29 @@ template.innerHTML = String.raw`
       flex-direction: row;
       justify-content: space-between;
     }
-    #input-controls-center {
+    #input-controls-center, #input-controls-right, #region-search {
       display: flex;
       align-items: center;
       gap: ${SIZES.m}px;
     }
-    #input-controls-right {
-      display: flex;
-      align-items: center;
-      gap: ${SIZES.m}px;
+    #input-controls-center, #input-controls-right {
+      padding-bottom: 16px;
+    }
+    #region-search {
+      position: relative;
+    }
+    #region-field {
+      width: 22ch;
+      height: 20px;
+    }
+    #search-status {
+      position: absolute;
+      inset: 100% 0 auto;
+      font-size: ${FONT_SIZE.medium}px;
+      line-height: 16px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     #logo-part {
       display: flex;
@@ -79,10 +94,14 @@ template.innerHTML = String.raw`
       <button title="Reset zoom" id="zoom-reset" class='button zoom'>
         <span class="fas ${ICONS.reset}"></span>
       </button>
-      <input onFocus='this.select();' id='region-field' type='text' class="text-input">
-      <button title="Run search" id="search" class='button pan'>
-        <span class="fas ${ICONS.search}"></span>
-      </button>
+      <div id="region-search">
+        <input onFocus='this.select();' id='region-field' type='text' class="text-input"
+          aria-label="Region, gene or annotation" aria-describedby="search-status">
+        <button title="Run search" id="search" class='button pan'>
+          <span class="fas ${ICONS.search}"></span>
+        </button>
+        <span id="search-status" role="status"></span>
+      </div>
       <button title="Toggle marker mode" id="toggle-marker" class='button pan'>
         <span class="fas ${ICONS.marker}"></span>
       </button>
@@ -120,6 +139,10 @@ export class InputControls extends HTMLElement {
   private settingsButton: HTMLButtonElement;
 
   private searchButton: HTMLButtonElement;
+  private searchStatus: HTMLSpanElement;
+  private searchId = 0;
+  private matchTimer: number;
+  private displayedRegion: string;
   private infoWarningBadge: HTMLSpanElement;
 
   private gensHomeLink: HTMLAnchorElement;
@@ -211,6 +234,7 @@ export class InputControls extends HTMLElement {
     this.infoWarningBadge = this.querySelector("#info-warning-badge");
 
     this.searchButton = this.querySelector("#search");
+    this.searchStatus = this.querySelector("#search-status");
 
     this.chromosomeViewButton.addEventListener("click", () => {
       this.onToggleChromView();
@@ -228,25 +252,8 @@ export class InputControls extends HTMLElement {
       this.onOpenHelp();
     });
 
-    // FIXME: Also enter when inside the input?
-    this.searchButton.addEventListener("click", () => {
-      const currentValue = this.regionField.value;
-      queryRegionOrGene(
-        currentValue,
-        (chrom: Chromosome, range?: Rng) => {
-          const newChrom = chrom != this.session.pos.getChromosome();
-          this.session.pos.setChromosome(chrom, range);
-          this.onChange({
-            reloadData: true,
-            positionOnly: true,
-            chromosomeChange: newChrom,
-          });
-        },
-        this.onSearch,
-        () => this.session.pos.getCurrentChromSize(),
-      );
-    });
-
+    this.searchButton.addEventListener("click", () => this.search());
+    this.regionField.addEventListener("input", () => this.resetSearch());
     this.regionField.addEventListener("keydown", (e: KeyboardEvent) => {
       if (e.key === "Enter") {
         e.preventDefault();
@@ -255,13 +262,85 @@ export class InputControls extends HTMLElement {
     });
   }
 
+  private setSearchStatus(message: string, busy = false) {
+    this.searchStatus.textContent = message;
+    this.searchButton.setAttribute("aria-busy", String(busy));
+    this.searchButton.querySelector("span").className = busy
+      ? `fas ${ICONS.spinner} fa-spin`
+      : `fas ${ICONS.search}`;
+  }
+
+  private resetSearch() {
+    this.searchId++;
+    window.clearTimeout(this.matchTimer);
+    this.setSearchStatus("");
+  }
+
+  private async search() {
+    this.resetSearch();
+    const query = this.regionField.value.trim();
+    if (!query) {
+      this.setSearchStatus("Enter a search term.");
+      return;
+    }
+    if (query.includes(":")) {
+      const [chrom, coords] = query.split(":");
+      const range = coords.split("-").map((val) => parseInt(val)) as Rng;
+      this.goToRegion(chrom as Chromosome, range);
+      return;
+    }
+    if (CHROMOSOMES.includes(query as Chromosome)) {
+      this.goToRegion(query as Chromosome);
+      return;
+    }
+
+    const id = this.searchId;
+    this.setSearchStatus("Searching…", true);
+    let result: ApiSearchResult | null;
+    try {
+      result = await this.onSearch(query);
+    } catch {
+      if (id === this.searchId) {
+        this.setSearchStatus("Search failed. Try again.");
+      }
+      return;
+    }
+    if (id !== this.searchId) return;
+    if (result == null) {
+      this.setSearchStatus("No match found.");
+      return;
+    }
+
+    const chrom = result.chromosome as Chromosome;
+    const range = extendRange([result.start, result.end]);
+    this.goToRegion(
+      chrom,
+      clampRange(range, 1, this.session.pos.getChromSize(chrom)),
+    );
+    this.setSearchStatus(`Match for “${query}”`);
+    this.matchTimer = window.setTimeout(() => this.setSearchStatus(""), 3000);
+  }
+
+  private goToRegion(chrom: Chromosome, range?: Rng) {
+    const chromosomeChange = chrom !== this.session.pos.getChromosome();
+    this.session.pos.setChromosome(chrom, range);
+    // Replace the query with coordinates even when it matches the current view.
+    this.displayedRegion = "";
+    this.onChange({ reloadData: true, positionOnly: true, chromosomeChange });
+  }
+
   render(_settings: RenderSettings) {
     this.toggleMarkerButton.style.backgroundColor = this.getMarkerOn()
       ? COLORS.lightGray
       : "";
 
     const region = this.session.pos.getRegion();
-    this.regionField.value = `${region.chrom}:${region.start}-${region.end}`;
+    const coordinates = `${region.chrom}:${region.start}-${region.end}`;
+    if (coordinates !== this.displayedRegion) {
+      this.resetSearch();
+      this.displayedRegion = coordinates;
+      this.regionField.value = coordinates;
+    }
 
     this.chromosomeViewButton.style.backgroundColor =
       this.session.getChromViewActive() ? COLORS.lightGray : "";
@@ -291,34 +370,6 @@ export class InputControls extends HTMLElement {
   toggleMarkerMode() {
     this.onToggleMarker();
   }
-}
-
-async function queryRegionOrGene(
-  query: string,
-  onChangePosition: (chrom: string, range?: Rng) => void,
-  getSearchResult: (string) => Promise<ApiSearchResult | null>,
-  getCurrentChromSize: () => number,
-) {
-  let chrom: Chromosome;
-  let range: Rng | undefined = undefined;
-  if (query.includes(":")) {
-    const parts = query.split(":");
-    chrom = parts[0] as Chromosome;
-    range = parts[1].split("-").map((val) => parseInt(val)) as Rng;
-  } else if (CHROMOSOMES.includes(query as Chromosome)) {
-    chrom = query as Chromosome;
-  } else {
-    const searchResult = await getSearchResult(query);
-    if (searchResult == null) {
-      return;
-    }
-    chrom = searchResult.chromosome as Chromosome;
-
-    // Add visual padding at edges
-    const rawRange = extendRange([searchResult.start, searchResult.end]);
-    range = clampRange(rawRange, 1, getCurrentChromSize());
-  }
-  onChangePosition(chrom, range);
 }
 
 function extendRange(startRange: Rng): Rng {

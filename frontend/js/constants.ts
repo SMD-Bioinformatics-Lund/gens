@@ -56,6 +56,7 @@ export const ICONS = {
   right: "fa-arrow-right",
   search: "fa-search",
   settings: "fa-cog",
+  spinner: "fa-spinner",
   refresh: "fa-arrows-rotate",
   show: "fa-eye",
   trash: "fa-trash",
