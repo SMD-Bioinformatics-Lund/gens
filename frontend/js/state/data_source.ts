@@ -1,5 +1,7 @@
 import {
   HETEROZYGOUS_GENOTYPES,
+  MANE_PLUS_CLINICAL,
+  MANE_SELECT,
   STYLE,
   VARIANT_COLORS,
   ZOOM_STEPS,
@@ -220,18 +222,30 @@ function parseTranscriptFeatures(
 export function parseTranscripts(
   transcripts: ApiSimplifiedTranscript[],
 ): RenderBand[] {
+  const genesWithManePlus = new Set(
+    transcripts
+      .filter((tr) => tr.type === MANE_PLUS_CLINICAL)
+      .map((tr) => tr.name),
+  );
   const transcriptsToRender: RenderBand[] = transcripts.map((transcript) => {
     const exons = parseTranscriptFeatures(transcript.features);
     const exonCount = exons.filter((f) => f.feature === "exon").length;
+    const showManeType =
+      transcript.type === MANE_PLUS_CLINICAL ||
+      (transcript.type === MANE_SELECT &&
+        genesWithManePlus.has(transcript.name));
+    const label = showManeType
+      ? `${transcript.name} (${transcript.type})`
+      : transcript.name;
     const renderBand: RenderBand = {
       id: transcript.record_id,
       start: transcript.start,
       end: transcript.end,
-      label: transcript.name,
+      label,
       color: transcript.is_protein_coding
         ? STYLE.colors.green
         : STYLE.colors.blue,
-      hoverInfo: `${transcript.name}`,
+      hoverInfo: label,
       direction: transcript.strand as "+" | "-",
       subFeatures: exons,
       exonCount,

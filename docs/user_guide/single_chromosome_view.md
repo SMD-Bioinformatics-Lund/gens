@@ -1,7 +1,7 @@
 # Single-chromosome view
 
 * [Tracks](#tracks)
-* [Opening multiple samples](#opening-multiple-samples)
+* [Opening a case](#opening-a-case)
 * [Expand / collapse tracks](#expand--collapse-tracks)
 * [Open the context menu](#open-the-context-menu)
 * [Annotation tracks](#annotation-tracks)
@@ -13,15 +13,9 @@ The default tracks are:
 
 * B allele frequency (BAF).
 * Log2 coverage ratio (cov). Dots outside the Y-range are rendered in red at the min/max y-value.
-* Genes track showing reference transcripts for the active genome build.
+* Genes track showing Ensembl canonical transcripts and, on hg38, MANE transcripts. Zoom in and expand the track to see MANE Select and MANE Plus Clinical on separate, labeled rows when both are available.
 * Chromosome ideogram (top). You can navigate the chromosome by clicking on any band.
 * The overview track (bottom) displaying BAF and cov for all chromosomes. You can navigate to any chromosome by clicking in this track.
-
-The Genes and gene list tracks display Ensembl canonical transcripts on GRCh37.
-On GRCh38, they display MANE Select, MANE Plus Clinical, and Ensembl canonical
-transcripts. If the Genes track is empty, check that the transcript reference
-for the active build has been loaded. The track uses these build-specific
-categories automatically. See [loading gene information](../admin_guide/load_gens_data.md#gene-information).
 
 Optionally, more tracks can be shown:
 
