@@ -10,7 +10,6 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 ### Added
 
 - Press `S` in either viewer mode to select the search field. Press `Enter` to search or `Escape` to return to the viewer. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
-
 - Add `gens load case --update` to allow loading into an existing case. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - Add `gens load case --update --force` to overwrite matching samples and replace all their metadata with the files listed in the YAML. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - Load sample annotation tracks from TSV files with `--tsv` or `format: tsv` in case YAML. This means that sample annotations can be loaded with comments similarly to regular annotation tracks. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
