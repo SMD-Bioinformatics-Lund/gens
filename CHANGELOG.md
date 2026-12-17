@@ -9,8 +9,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Added
 
-* Press `S` in either viewer mode to select the search field. Press `Enter` to search or `Escape` to return to the viewer. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
-
+- Press `S` in either viewer mode to select the search field. Press `Enter` to search or `Escape` to return to the viewer. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
 - Add `gens load case --update` to allow loading into an existing case. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - Add `gens load case --update --force` to overwrite matching samples and replace all their metadata with the files listed in the YAML. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - Load sample annotation tracks from TSV files with `--tsv` or `format: tsv` in case YAML. This means that sample annotations can be loaded with comments similarly to regular annotation tracks. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
@@ -19,7 +18,7 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 - Use build-specific transcript references and display Ensembl canonical transcripts on GRCh37 and MANE and Ensembl canonical transcripts on GRCh38. [#756](https://github.com/SMD-Bioinformatics-Lund/gens/pull/756)
 - Use `gens load transcripts --replace` to refresh an existing build without prompting. [#756](https://github.com/SMD-Bioinformatics-Lund/gens/pull/756)
-* Show a spinner while searching for genes or annotations and report the outcome in a tooltip. Match confirmations fade out after two seconds. Ignore late results after a new search or a change of region. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
+- Show a spinner while searching for genes or annotations and report the outcome in a tooltip. Match confirmations fade out after two seconds. Ignore late results after a new search or a change of region. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
 
 ### Fixed
 
