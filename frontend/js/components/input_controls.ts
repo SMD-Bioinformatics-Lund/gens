@@ -237,6 +237,9 @@ export class InputControls extends HTMLElement {
     } else {
       this.infoWarningBadge.classList.remove("visible");
     }
+
+    // Establish the starting region before searches can run while tracks load.
+    this.render({});
   }
 
   connectedCallback() {
@@ -357,11 +360,17 @@ export class InputControls extends HTMLElement {
       return;
     }
 
-    const chrom = result.chromosome as Chromosome;
+    const chrom = result.chromosome;
+    const chromSize = this.session.pos.getChromSize(chrom);
+    if (!Number.isSafeInteger(chromSize) || chromSize < CHROMOSOME_START) {
+      this.setSearchStatus(`Chromosome ${chrom} is not supported.`);
+      return;
+    }
+
     const range = extendRange([result.start, result.end]);
     this.goToRegion(
-      chrom,
-      clampRange(range, CHROMOSOME_START, this.session.pos.getChromSize(chrom)),
+      chrom as Chromosome,
+      clampRange(range, CHROMOSOME_START, chromSize),
     );
     this.setSearchStatus(`Match for “${query}”`, "match");
   }

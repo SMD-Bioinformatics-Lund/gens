@@ -34,7 +34,6 @@ function setup() {
     (settings) => controls.render(settings),
     false,
   );
-  controls.render({});
   const input = controls.querySelector("input");
   const button = controls.querySelector<HTMLButtonElement>("#search");
   const status = controls.querySelector('[role="status"]');
@@ -46,7 +45,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test("Enter swaps the search icon for a spinner and briefly shows the match", async () => {
+test("a search submitted with Enter survives the first viewer render", async () => {
   jest.useFakeTimers();
   const { controls, search, input, button, status } = setup();
   search.mockResolvedValue(match);
@@ -54,7 +53,7 @@ test("Enter swaps the search icon for a spinner and briefly shows the match", as
   input.dispatchEvent(
     new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
   );
-  controls.render({ resized: true });
+  controls.render({ reloadData: true, resized: true });
   expect(input.value).toBe("DEMO");
   expect(status.textContent).toBe("Searching…");
   expect(status.hasAttribute("data-show")).toBe(false);
@@ -72,6 +71,21 @@ test("Enter swaps the search icon for a spinner and briefly shows the match", as
   expect(status.hasAttribute("data-show")).toBe(true);
   jest.advanceTimersByTime(1);
   expect(status.hasAttribute("data-show")).toBe(false);
+});
+
+test("a match on an unsupported chromosome keeps the current view and query", async () => {
+  const { search, input, button, status, pos } = setup();
+  const originalRegion = pos.getRegion();
+  search.mockResolvedValue({ ...match, chromosome: "MT" });
+  input.value = "DEMO";
+  button.click();
+  await Promise.resolve();
+
+  expect(pos.getRegion()).toEqual(originalRegion);
+  expect(input.value).toBe("DEMO");
+  expect(button.getAttribute("aria-busy")).toBe("false");
+  expect(status.hasAttribute("data-show")).toBe(true);
+  expect(status.textContent).toBe("Chromosome MT is not supported.");
 });
 
 test("a miss and a failed retry keep the query editable and the view unchanged", async () => {
