@@ -15,6 +15,8 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
+* Show a spinner while searching for genes or annotations and report the outcome in a tooltip. Ignore late results after a new search or a change of region. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
+
 ### Fixed
 
 - Use the selected main sample consistently in the overview and multi-chromosome coverage and sample annotation tracks. [#765](https://github.com/SMD-Bioinformatics-Lund/gens/pull/765)

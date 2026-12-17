@@ -28,8 +28,11 @@
 - Frontend tests: Jest with jsdom; mock DOM/HTTP in `frontend/__mocks__/`.
 - Add coverage when touching logic-heavy modules; aim to keep or improve existing coverage thresholds (`pyproject.toml` configures coverage paths).
 
+## Changelog
+- For every task that changes the repository, add or update an entry in `CHANGELOG.md` without waiting for a separate request. Use the appropriate `Added`, `Changed`, or `Fixed` section under the upcoming release.
+- Use the format `* Text [#PR](https://github.com/SMD-Bioinformatics-Lund/gens/pull/PR)`. Replace `Text` with a concise summary and both instances of `PR` with the pull request number when known.
+
 ## Commit & Pull Request Guidelines
 - Commits use short, present-tense summaries (recent history favors concise descriptions over Conventional Commits).
 - PRs should include: problem/solution highlights, linked issues, commands run (tests/linters), and screenshots or GIFs for UI-visible changes.
-- Use `[#PR](https://github.com/SMD-Bioinformatics-Lund/gens/pull/PR)` as the changelog placeholder. Replace `PR` in both the label and URL when the PR number is known.
 - Keep diffs scoped; note any migrations, data downloads (`volumes/gens/data`), or config touches in the PR description.
