@@ -22,12 +22,11 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
-- Refresh annotation colors when returning from the overview to a different chromosome. [#PR](https://github.com/SMD-Bioinformatics-Lund/gens/pull/PR)
-- Show the initial coordinates and keep searches active while tracks load. If a match is on an unsupported chromosome, show a notice and keep the current view. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
 - On hg38, label MANE Select and MANE Plus Clinical transcripts when both are available for a gene. [#769](https://github.com/SMD-Bioinformatics-Lund/gens/pull/769)
 - Show the initial coordinates and keep searches active while tracks load. If a match is on an unsupported chromosome, show a notice and keep the current view. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
 - Use the selected main sample consistently in the overview and multi-chromosome coverage and sample annotation tracks. [#765](https://github.com/SMD-Bioinformatics-Lund/gens/pull/765)
 - Keep delayed responses from an earlier view from overwriting the current track data. [#768](https://github.com/SMD-Bioinformatics-Lund/gens/pull/768)
+- Refresh annotation colors when returning from the overview to a different chromosome. [#781](https://github.com/SMD-Bioinformatics-Lund/gens/pull/781)
 - Normalize chromosome names in global and sample annotation TSVs (for example, `chr1` becomes `1`), use grey for blank or `.` colors, and skip empty comments. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
 - Reject repeated sample IDs in case YAML before loading any samples. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - List existing samples skipped during a case update and exit with status `0` if the update succeeds. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
