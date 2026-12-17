@@ -1,6 +1,7 @@
 import { initializeDragSelect } from "../components/tracks/base_tracks/interactive_tools";
 import { STYLE } from "../constants";
 import { getLinearScale } from "../draw/render_utils";
+import { isEditingField } from "../shortcuts";
 
 // FIXME: Both needed? Probably not
 export function setupDrag(
@@ -46,7 +47,7 @@ export function setupDragging(
 
   let isSpaceDown = false;
   window.addEventListener("keydown", (event) => {
-    if (event.code === "Space") {
+    if (event.code === "Space" && !isEditingField()) {
       isSpaceDown = true;
       container.classList.add("grabbable");
       // document.body.style.cursor = "grab";

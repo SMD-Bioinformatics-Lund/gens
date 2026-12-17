@@ -1,14 +1,20 @@
 import {
+  ANIM_TIME,
+  CHROMOSOME_START,
   CHROMOSOMES,
   COLORS,
+  FOCUS_SEARCH_KEY,
   ICONS,
   SEARCH_PAD_FRAC,
+  SEARCH_TOOLTIP_DURATION_MS,
   SIZES,
+  STYLE,
 } from "../constants";
 import { GensSession } from "../state/gens_session";
 import { getPan } from "../util/navigation";
 import { clampRange, rangeSize } from "../util/utils";
 
+const style = STYLE.regionSearch;
 const template = document.createElement("template");
 template.innerHTML = String.raw`
   <style>
@@ -22,15 +28,50 @@ template.innerHTML = String.raw`
       flex-direction: row;
       justify-content: space-between;
     }
-    #input-controls-center {
+    #input-controls-center, #input-controls-right, #region-search {
       display: flex;
       align-items: center;
       gap: ${SIZES.m}px;
     }
-    #input-controls-right {
-      display: flex;
-      align-items: center;
-      gap: ${SIZES.m}px;
+    #region-search {
+      position: relative;
+    }
+    #region-field {
+      width: ${style.expectedRegionChars}ch;
+      height: ${style.fieldHeightPx}px;
+    }
+    #search-status {
+      display: block;
+      position: absolute;
+      top: calc(100% + ${SIZES.l}px);
+      right: 0;
+      width: max-content;
+      max-width: ${style.tooltipMaxWidthCh}ch;
+      overflow-wrap: anywhere;
+      font-weight: normal;
+      line-height: ${style.tooltipLineHeight};
+      box-shadow: ${style.tooltipShadow};
+      pointer-events: none;
+      opacity: 0;
+    }
+    #search-status::before {
+      content: "";
+      position: absolute;
+      right: ${style.arrowRightPx}px;
+      top: -${style.arrowSizePx / 2}px;
+      width: ${style.arrowSizePx}px;
+      height: ${style.arrowSizePx}px;
+      background: inherit;
+      transform: rotate(${style.arrowRotationDeg}deg);
+    }
+    #search-status[data-show],
+    #region-search:hover #search-status[data-kind="notice"]:not(:empty) {
+      opacity: 1;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #search-status[data-kind="match"]:not([data-show]) {
+        transition: opacity ${ANIM_TIME.medium}ms ease-out;
+      }
     }
     #logo-part {
       display: flex;
@@ -60,7 +101,7 @@ template.innerHTML = String.raw`
           <span class='logo'></span>
         </div>
       </a>
-      <header-info id="header-info" style="padding-left: 4px"></header-info>
+      <header-info id="header-info" style="padding-left: ${SIZES.xs}px"></header-info>
     </div>
 
     <div id="input-controls-center">
@@ -79,10 +120,15 @@ template.innerHTML = String.raw`
       <button title="Reset zoom" id="zoom-reset" class='button zoom'>
         <span class="fas ${ICONS.reset}"></span>
       </button>
-      <input onFocus='this.select();' id='region-field' type='text' class="text-input">
-      <button title="Run search" id="search" class='button pan'>
-        <span class="fas ${ICONS.search}"></span>
-      </button>
+      <div id="region-search">
+        <input id="region-field" type="text" class="text-input"
+          title="Focus search (${FOCUS_SEARCH_KEY})" aria-keyshortcuts="${FOCUS_SEARCH_KEY}"
+          aria-label="Region, gene or annotation" aria-describedby="search-status">
+        <button aria-label="Run search" aria-describedby="search-status" id="search" class='button pan'>
+          <span class="fas ${ICONS.search}" aria-hidden="true"></span>
+        </button>
+        <span id="search-status" class="tooltip" role="status"></span>
+      </div>
       <button title="Toggle marker mode" id="toggle-marker" class='button pan'>
         <span class="fas ${ICONS.marker}"></span>
       </button>
@@ -120,6 +166,10 @@ export class InputControls extends HTMLElement {
   private settingsButton: HTMLButtonElement;
 
   private searchButton: HTMLButtonElement;
+  private searchStatus: HTMLSpanElement;
+  private searchId = 0;
+  private statusTimer: number;
+  private displayedRegion: string;
   private infoWarningBadge: HTMLSpanElement;
 
   private gensHomeLink: HTMLAnchorElement;
@@ -132,6 +182,7 @@ export class InputControls extends HTMLElement {
   private onOpenHelp: () => void;
   private onToggleChromView: () => void;
   private onSearch: (query: string) => Promise<ApiSearchResult | null>;
+  private onFocusViewer: () => void;
   private onChange: (settings: RenderSettings) => void;
 
   private session: GensSession;
@@ -144,6 +195,7 @@ export class InputControls extends HTMLElement {
     onOpenHelp: () => void,
     onToggleChromView: () => void,
     onSearch: (query: string) => Promise<ApiSearchResult | null>,
+    onFocusViewer: () => void,
     onChange: (settings: RenderSettings) => void,
     hasInfoWarning: boolean,
   ) {
@@ -156,6 +208,7 @@ export class InputControls extends HTMLElement {
     this.onToggleMarker = () => this.session.toggleMarkerMode();
     this.onPositionChange = onPositionChange;
     this.onSearch = onSearch;
+    this.onFocusViewer = onFocusViewer;
     this.onChange = onChange;
 
     this.panLeftButton.onclick = () => {
@@ -211,6 +264,7 @@ export class InputControls extends HTMLElement {
     this.infoWarningBadge = this.querySelector("#info-warning-badge");
 
     this.searchButton = this.querySelector("#search");
+    this.searchStatus = this.querySelector("#search-status");
 
     this.chromosomeViewButton.addEventListener("click", () => {
       this.onToggleChromView();
@@ -228,31 +282,119 @@ export class InputControls extends HTMLElement {
       this.onOpenHelp();
     });
 
-    // FIXME: Also enter when inside the input?
-    this.searchButton.addEventListener("click", () => {
-      const currentValue = this.regionField.value;
-      queryRegionOrGene(
-        currentValue,
-        (chrom: Chromosome, range?: Rng) => {
-          const newChrom = chrom != this.session.pos.getChromosome();
-          this.session.pos.setChromosome(chrom, range);
-          this.onChange({
-            reloadData: true,
-            positionOnly: true,
-            chromosomeChange: newChrom,
-          });
-        },
-        this.onSearch,
-        () => this.session.pos.getCurrentChromSize(),
-      );
-    });
+    this.searchButton.addEventListener("click", () => this.search());
+    this.regionField.addEventListener("focus", () => this.regionField.select());
+    this.regionField.addEventListener("input", () => this.resetSearch());
+    this.querySelector("#region-search").addEventListener(
+      "keydown",
+      (e: KeyboardEvent) => {
+        if (e.isComposing) return;
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          this.resetSearch();
+          this.regionField.value = this.displayedRegion;
+          this.onFocusViewer();
+        } else if (e.key === "Enter" && e.target === this.regionField) {
+          e.preventDefault();
+          this.searchButton.click();
+        }
+      },
+    );
+  }
 
-    this.regionField.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        this.searchButton.click();
+  focusSearch() {
+    this.regionField.focus();
+  }
+
+  private setSearchStatus(
+    message: string,
+    kind: "searching" | "match" | "notice" = "notice",
+  ) {
+    window.clearTimeout(this.statusTimer);
+    const busy = kind === "searching";
+    this.searchStatus.dataset.kind = kind;
+    this.searchStatus.textContent = message;
+    this.searchButton.title = message ? "" : "Run search";
+    this.searchButton.setAttribute("aria-busy", String(busy));
+    this.searchButton.querySelector("span").className = busy
+      ? `fas ${ICONS.spinner} fa-spin`
+      : `fas ${ICONS.search}`;
+
+    const show = !!message && !busy;
+    this.searchStatus.toggleAttribute("data-show", show);
+    if (show) {
+      this.statusTimer = window.setTimeout(
+        () => this.searchStatus.removeAttribute("data-show"),
+        SEARCH_TOOLTIP_DURATION_MS[kind],
+      );
+    }
+  }
+
+  private resetSearch() {
+    this.searchId++;
+    this.setSearchStatus("");
+  }
+
+  private async search() {
+    this.focusSearch();
+    this.resetSearch();
+    const query = this.regionField.value.trim();
+    if (!query) {
+      this.setSearchStatus("Enter a search term.");
+      return;
+    }
+    if (query.includes(":")) {
+      const [chrom, coords] = query.split(":");
+      const range = coords.split("-").map((val) => parseInt(val)) as Rng;
+      this.goToRegion(chrom as Chromosome, range);
+      return;
+    }
+    if (CHROMOSOMES.includes(query as Chromosome)) {
+      this.goToRegion(query as Chromosome);
+      return;
+    }
+
+    const id = this.searchId;
+    this.setSearchStatus("Searching…", "searching");
+    let result: ApiSearchResult | null;
+    try {
+      result = await this.onSearch(query);
+    } catch {
+      if (id === this.searchId) {
+        this.setSearchStatus("Search failed. Try again.");
       }
-    });
+      return;
+    }
+    if (id !== this.searchId) return;
+    if (result == null) {
+      this.setSearchStatus("Search did not find any matches");
+      return;
+    }
+
+    const chrom = result.chromosome;
+    const chromSize = this.session.pos.getChromSize(chrom);
+    if (!Number.isSafeInteger(chromSize) || chromSize < CHROMOSOME_START) {
+      this.setSearchStatus(`Chromosome ${chrom} is not supported.`);
+      return;
+    }
+
+    const range = extendRange([result.start, result.end]);
+    this.goToRegion(
+      chrom as Chromosome,
+      clampRange(range, CHROMOSOME_START, chromSize),
+    );
+    this.setSearchStatus(`Match for “${query}”`, "match");
+  }
+
+  private goToRegion(chrom: Chromosome, range?: Rng) {
+    const chromosomeChange = chrom !== this.session.pos.getChromosome();
+    this.session.pos.setChromosome(chrom, range);
+    if (this.session.getChromViewActive()) this.session.toggleChromViewActive();
+    // Replace the query with coordinates even when it matches the current view.
+    this.displayedRegion = "";
+    this.onChange({ reloadData: true, positionOnly: true, chromosomeChange });
+    if (document.activeElement === this.regionField) this.onFocusViewer();
   }
 
   render(_settings: RenderSettings) {
@@ -261,7 +403,12 @@ export class InputControls extends HTMLElement {
       : "";
 
     const region = this.session.pos.getRegion();
-    this.regionField.value = `${region.chrom}:${region.start}-${region.end}`;
+    const coordinates = `${region.chrom}:${region.start}-${region.end}`;
+    if (coordinates !== this.displayedRegion) {
+      this.resetSearch();
+      this.displayedRegion = coordinates;
+      this.regionField.value = coordinates;
+    }
 
     this.chromosomeViewButton.style.backgroundColor =
       this.session.getChromViewActive() ? COLORS.lightGray : "";
@@ -269,7 +416,7 @@ export class InputControls extends HTMLElement {
 
   panLeft() {
     const currRange = this.session.pos.getXRange();
-    const newXRange = getPan(currRange, "left", 1);
+    const newXRange = getPan(currRange, "left", CHROMOSOME_START);
     this.onPositionChange(newXRange);
   }
 
@@ -284,41 +431,16 @@ export class InputControls extends HTMLElement {
   }
 
   resetZoom() {
-    const xRange = [1, this.session.pos.getCurrentChromSize()] as Rng;
+    const xRange = [
+      CHROMOSOME_START,
+      this.session.pos.getCurrentChromSize(),
+    ] as Rng;
     this.onPositionChange(xRange);
   }
 
   toggleMarkerMode() {
     this.onToggleMarker();
   }
-}
-
-async function queryRegionOrGene(
-  query: string,
-  onChangePosition: (chrom: string, range?: Rng) => void,
-  getSearchResult: (string) => Promise<ApiSearchResult | null>,
-  getCurrentChromSize: () => number,
-) {
-  let chrom: Chromosome;
-  let range: Rng | undefined = undefined;
-  if (query.includes(":")) {
-    const parts = query.split(":");
-    chrom = parts[0] as Chromosome;
-    range = parts[1].split("-").map((val) => parseInt(val)) as Rng;
-  } else if (CHROMOSOMES.includes(query as Chromosome)) {
-    chrom = query as Chromosome;
-  } else {
-    const searchResult = await getSearchResult(query);
-    if (searchResult == null) {
-      return;
-    }
-    chrom = searchResult.chromosome as Chromosome;
-
-    // Add visual padding at edges
-    const rawRange = extendRange([searchResult.start, searchResult.end]);
-    range = clampRange(rawRange, 1, getCurrentChromSize());
-  }
-  onChangePosition(chrom, range);
 }
 
 function extendRange(startRange: Rng): Rng {
