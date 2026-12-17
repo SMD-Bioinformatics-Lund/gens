@@ -191,7 +191,7 @@ export class TrackView extends ShadowBaseElement {
     const overviewTrackCov = createOverviewTrack(
       "overview_cov",
       "Overview (cov)",
-      () => dataSources.getOverviewCovData(session.getMainSample()),
+      (sample) => dataSources.getOverviewCovData(sample),
       session.profile.getCoverageRange(),
       chromSizes,
       chromClick,
@@ -209,7 +209,7 @@ export class TrackView extends ShadowBaseElement {
     const overviewTrackBaf = createOverviewTrack(
       "overview_baf",
       "Overview (baf)",
-      () => dataSources.getOverviewBafData(session.getMainSample()),
+      (sample) => dataSources.getOverviewBafData(sample),
       BAF_Y_RANGE,
       chromSizes,
       chromClick,

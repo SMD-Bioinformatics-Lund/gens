@@ -88,9 +88,9 @@ Loaded samples are organized by case and genome build. For example, you can comp
 
 If you want a display label that differs from the internal case ID, add `--display-case-id`.
 
-With the duplicate-load handling in `fix/754-sample-load-status`
-(also available as `clinical-audit/03-case-reload`), loading an existing
-sample for the same case and build without `--force` exits with a nonzero status.
+If the sample already exists for that case and genome build, `gens load sample` exits with status `1` unless you add `--force`.
+
+A forced overwrite replaces all metadata with the files you pass using `--meta` and clears all sample annotation tracks. If you omit `--meta`, the overwritten sample has no metadata. Use `gens update sample` to change individual fields or metadata files.
 
 ### Updating an existing sample
 
@@ -110,22 +110,25 @@ gens update sample \
 Notes:
 
 * `--sample-id`, `--case-id`, and `--genome-build` identify the sample to update.
-* `--meta` replaces existing metadata with the same file name on that sample.
-* Without `--force`, Gens asks for confirmation before overwriting existing metadata.
-  With the duplicate-load handling described above, declining the prompt exits
-  with a nonzero status.
+* `--meta` adds a new metadata file. Use `--force` to replace an entry with the same filename. Other metadata entries stay attached to the sample.
+* If the filename already exists and you omit `--force`, Gens exits with status `1` before saving any changes.
 * Repeat the command with a different `--meta` file to update multiple metadata files.
 
 ### Loading a full case
 
 Alternatively, you can load a full case from a Gens YAML file.
 
-With the duplicate-load handling described above, a case load skips existing
-samples and their metadata and annotations, continues loading new samples,
-and exits with a nonzero status if it encountered any duplicates. The summary
-reports what was loaded and which samples were skipped. New samples are
-already stored when the command reports the duplicates. Use
-`gens update sample` to update existing sample fields or metadata.
+Gens rejects repeated sample IDs and repeated annotation track names within a sample before loading any samples.
+
+| Command | What it does |
+| --- | --- |
+| `gens load case example_case.yaml` | Creates a new case. If the internal `case_id` already exists, the command exits with status `1` before loading any samples. |
+| `gens load case --update example_case.yaml` | Creates a case or adds samples to an existing one. It skips existing samples before opening their files and lists the skips. The command exits with status `0` on success, even if it skips every sample. |
+| `gens load case --update --force example_case.yaml` | Adds new samples and overwrites matching samples listed in the YAML. |
+
+A forced overwrite uses the fields from the YAML and clears omitted optional fields such as `sex` and `sample_type`. The `meta_files` and `sample_annotations` lists supply all the metadata and annotation tracks for the overwritten sample. Omit a list or set it to `[]` to clear that type of data.
+
+Gens checks each sample's annotation files before saving that sample. If a file is missing or invalid, earlier writes stay saved. Fix the file and retry with `--update`, adding `--force` when you intend to overwrite samples.
 
 Example (only `case_id`, `genome_build` and samples `sample_id`, `baf` and `coverage` are mandatory):
 
@@ -218,7 +221,7 @@ gens load sample \
 
 ### Loading extra sample tracks
 
-Additional tracks linked to a sample can be loaded separately (BED format).
+Load the sample before adding its annotation tracks. Gens reads the annotation files as BED by default.
 
 ```bash
 gens load sample-annotation \
@@ -233,9 +236,7 @@ If a track with the same name already exists for that sample/case/build, add `--
 
 #### Sample annotation TSV files
 
-With `feat/sample-annotation-tsv`, use the [annotation TSV format](#tsv-format)
-for sample tracks. To load one directly, use the command above with `--tsv`
-and a TSV file. In a case YAML file, set `format: tsv` on the annotation entry.
+To load a [TSV annotation file](#tsv-format) directly, add `--tsv` to the command above and pass the TSV file with `--file`. In a case YAML file, set `format: tsv` on the `sample_annotations` entry.
 
 ```yaml
 case_id: demo-case

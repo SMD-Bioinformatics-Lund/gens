@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import ValidationError
 from pymongo.database import Database
 
+from gens.constants import ALT_GENOTYPE_CALLS
 from gens.models.annotation import SimplifiedVariantRecord, VariantRecord
 from gens.models.genomic import GenomicRegion, VariantCategory
 
@@ -37,17 +38,13 @@ def get_variants(
     Kwargs are optional search parameters that are passed to db.find().
     """
     # build query
-    valid_genotype_calls = [
-        "0/1",
-        "1/1",
-    ]  # only include unphased calls, different from the reference genome
     query: dict[str, Any] = {
         "case_id": case_id,
         "category": variant_category,
         "chromosome": region.chromosome,
         "samples": {
             "$elemMatch": {
-                "genotype_call": {"$in": valid_genotype_calls},
+                "genotype_call": {"$in": ALT_GENOTYPE_CALLS},
                 "$or": [{"sample_id": sample_name}, {"display_name": sample_name}],
             }
         },
