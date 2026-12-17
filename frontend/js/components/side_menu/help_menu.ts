@@ -1,4 +1,4 @@
-import { SIZES } from "../../constants";
+import { FOCUS_SEARCH_KEY, SIZES } from "../../constants";
 import { ShadowBaseElement } from "../util/shadowbaseelement";
 
 const template = document.createElement("template");
@@ -34,6 +34,7 @@ template.innerHTML = String.raw`
     </ul>
     <h3>Keyboard shortcuts</h3>
     <ul>
+        <li>Press <b>${FOCUS_SEARCH_KEY}</b> to select the search field, then <b>Enter</b> to search or <b>Escape</b> to return to the viewer</li>
         <li>Use <b>left</b> and <b>right</b> arrow keys to move within a chromosome</li>
         <li>Use <b>up</b> and <b>down</b> keys to zoom in and out</li>
         <li>Use <b>Ctrl + left</b> and <b>right</b> arrow keys to change chromosome</li>

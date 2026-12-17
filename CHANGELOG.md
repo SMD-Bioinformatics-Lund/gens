@@ -9,13 +9,19 @@ About changelog [here](https://keepachangelog.com/en/1.0.0/)
 
 ### Added
 
+* Press `S` in either viewer mode to select the search field. Press `Enter` to search or `Escape` to return to the viewer. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
+
 - Add `gens load case --update` to allow loading into an existing case. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - Add `gens load case --update --force` to overwrite matching samples and replace all their metadata with the files listed in the YAML. [#757](https://github.com/SMD-Bioinformatics-Lund/gens/pull/757)
 - Load sample annotation tracks from TSV files with `--tsv` or `format: tsv` in case YAML. This means that sample annotations can be loaded with comments similarly to regular annotation tracks. [#772](https://github.com/SMD-Bioinformatics-Lund/gens/pull/772)
 
 ### Changed
 
+* Show a spinner while searching for genes or annotations and report the outcome in a tooltip. Match confirmations fade out after two seconds. Ignore late results after a new search or a change of region. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
+
 ### Fixed
+
+* Show the initial coordinates and keep searches active while tracks load. If a match is on an unsupported chromosome, show a notice and keep the current view. [#777](https://github.com/SMD-Bioinformatics-Lund/gens/pull/777)
 
 - Use the selected main sample consistently in the overview and multi-chromosome coverage and sample annotation tracks. [#765](https://github.com/SMD-Bioinformatics-Lund/gens/pull/765)
 - Keep delayed responses from an earlier view from overwriting the current track data. [#768](https://github.com/SMD-Bioinformatics-Lund/gens/pull/768)
